@@ -1,0 +1,2890 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>短剧制片台 v4 · 范本速填与门禁核销</title>
+<style>
+/* ============================================================
+   短剧制片台 v4 — 调色板取自影视本身：
+   钨丝灯琥珀(key) / 冷青补光(fill) / 品红轮廓光(rim) / 深板岩影院底
+   ============================================================ */
+:root{
+  --ink:#070c16; --bg:#0b1220; --bg2:#0e1728;
+  --surf:#141f34; --surf2:#1a2740; --over:#20304d; --scrim:rgba(4,8,16,.72);
+  --line:#27374f; --line2:#33475f;
+  --tx:#f2ece2; --tx2:#c3d0e0; --mut:#8497b0; --mut2:#61748d;
+  --key:#ffb020; --key2:#ff8a00; --fill:#22d3ee; --rim:#ff3d81;
+  --ok:#3ddc97; --warn:#ffb020; --bad:#ff5470; --info:#5aa9ff; --viol:#a78bfa;
+  --s0:#ffb020; --s1:#ff3d81; --s2:#22d3ee; --s3:#a78bfa;
+  --s4:#3ddc97; --s5:#5aa9ff; --s6:#ff8a5c; --s7:#f472b6;
+  --r:12px; --rs:8px;
+  --sh:0 10px 30px -12px rgba(0,0,0,.7);
+  --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+  --sans:"Microsoft YaHei","PingFang SC",system-ui,-apple-system,sans-serif;
+  --hdr:56px; --spec:52px;
+}
+html[data-theme="day"]{
+  --ink:#efe7db; --bg:#f6f1e8; --bg2:#efe8dc;
+  --surf:#fffdf9; --surf2:#f7f2e9; --over:#fff; --scrim:rgba(40,30,18,.42);
+  --line:#e0d5c4; --line2:#cdbfa8;
+  --tx:#241c12; --tx2:#4a3d2c; --mut:#7d6e5a; --mut2:#9a8b76;
+  --key:#c47800; --key2:#a35c00; --fill:#0e7f92; --rim:#c2185b;
+  --ok:#12855c; --warn:#b06f00; --bad:#c62b45; --info:#1f66c0; --viol:#6d43c8;
+  --sh:0 8px 24px -14px rgba(80,60,30,.4);
+}
+*{box-sizing:border-box}
+::selection{background:var(--key);color:#1a1206}
+html,body{height:100%}
+body{
+  margin:0;font:14px/1.65 var(--sans);color:var(--tx);background:var(--bg);
+  overflow-x:hidden;-webkit-font-smoothing:antialiased;
+}
+/* ---------- 自定义滚动条（全应用统一语言） ---------- */
+*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-track{background:linear-gradient(180deg,var(--bg2),var(--bg));border-left:1px solid var(--line)}
+::-webkit-scrollbar-thumb{
+  background:linear-gradient(180deg,var(--key),var(--key2));
+  border:2px solid var(--bg);border-radius:8px;min-height:36px;
+}
+::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,var(--fill),var(--info))}
+::-webkit-scrollbar-thumb:active{background:var(--rim)}
+::-webkit-scrollbar-corner{background:var(--bg)}
+pre::-webkit-scrollbar-track,.side::-webkit-scrollbar-track{background:var(--ink)}
+
+/* ---------- 分层背景：极光 + 胶片颗粒 + 扫描线 ---------- */
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bg i{position:absolute;display:block}
+.bg .aur{
+  inset:-30%;
+  background:
+    radial-gradient(46% 38% at 14% 8%, color-mix(in srgb,var(--key) 26%,transparent) 0%, transparent 62%),
+    radial-gradient(40% 42% at 88% 82%, color-mix(in srgb,var(--fill) 22%,transparent) 0%, transparent 64%),
+    radial-gradient(34% 30% at 72% 12%, color-mix(in srgb,var(--rim) 17%,transparent) 0%, transparent 60%),
+    radial-gradient(50% 44% at 30% 96%, color-mix(in srgb,var(--viol) 15%,transparent) 0%, transparent 66%);
+  filter:blur(28px);animation:drift 34s ease-in-out infinite alternate;
+}
+html[data-theme="day"] .bg .aur{opacity:.5}
+@keyframes drift{
+  0%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(-3%,2%,0) scale(1.07)}
+  100%{transform:translate3d(2%,-2%,0) scale(1.03)}
+}
+.bg .grain{
+  inset:0;opacity:.05;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain 1.1s steps(3) infinite;
+}
+@keyframes grain{0%{transform:translate(0,0)}33%{transform:translate(-3px,2px)}66%{transform:translate(2px,-3px)}100%{transform:translate(0,0)}}
+.bg .scan{
+  inset:0;opacity:.35;
+  background:repeating-linear-gradient(180deg,transparent 0 3px,rgba(0,0,0,.16) 3px 4px);
+}
+html[data-theme="day"] .bg .scan{opacity:.12}
+@media (prefers-reduced-motion:reduce){.bg .aur,.bg .grain{animation:none}}
+
+/* ---------- 顶栏 ---------- */
+.appbar{
+  position:fixed;top:0;left:0;right:0;height:var(--hdr);z-index:40;
+  display:flex;align-items:center;gap:14px;padding:0 16px;
+  background:color-mix(in srgb,var(--ink) 88%,transparent);
+  backdrop-filter:blur(14px) saturate(1.3);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 1px 0 color-mix(in srgb,var(--key) 30%,transparent),0 8px 24px -18px #000;
+}
+.brand{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.brand svg{width:30px;height:30px;flex:0 0 auto;filter:drop-shadow(0 2px 6px color-mix(in srgb,var(--key) 45%,transparent))}
+.brand .t1{font-size:15px;font-weight:800;letter-spacing:.4px;line-height:1.15;white-space:nowrap}
+.brand .t1 em{font-style:normal;color:var(--key)}
+.brand .t2{font-size:10.5px;color:var(--mut);letter-spacing:.6px;white-space:nowrap}
+.projbox{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0}
+.projbox .pn{
+  flex:1 1 190px;min-width:110px;max-width:280px;
+  background:var(--surf);border:1px solid var(--line);color:var(--tx);
+  border-radius:var(--rs);padding:6px 10px;font:600 13px var(--sans);
+}
+.projbox .pn:focus{outline:none;border-color:var(--key);box-shadow:0 0 0 3px color-mix(in srgb,var(--key) 22%,transparent)}
+.epwrap{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.epwrap label{font-size:11px;color:var(--mut)}
+.ops{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+
+/* ---------- 规格条 ---------- */
+.specbar{
+  position:fixed;top:var(--hdr);left:0;right:0;height:var(--spec);z-index:39;
+  display:flex;align-items:center;gap:12px;padding:0 16px;overflow-x:auto;overflow-y:hidden;
+  background:linear-gradient(90deg,
+    color-mix(in srgb,var(--key) 15%,var(--bg2)),
+    color-mix(in srgb,var(--fill) 11%,var(--bg2)) 55%,
+    color-mix(in srgb,var(--rim) 12%,var(--bg2)));
+  border-bottom:1px solid var(--line);
+}
+.specbar::-webkit-scrollbar{height:5px}
+.specbar .sg{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.specbar .sg>span{font-size:11px;color:var(--tx2);white-space:nowrap;font-weight:600}
+.specbar select{
+  background:color-mix(in srgb,var(--ink) 55%,transparent);border:1px solid var(--line2);
+  color:var(--tx);border-radius:20px;padding:4px 10px;font:600 12px var(--sans);min-width:112px;
+}
+.specbar select:focus{outline:none;border-color:var(--key)}
+.lockpill{
+  display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;
+  padding:3px 9px;border-radius:20px;white-space:nowrap;
+  background:color-mix(in srgb,var(--ink) 50%,transparent);border:1px dashed var(--line2);color:var(--tx2);
+}
+.lockpill.set{border-style:solid;border-color:color-mix(in srgb,var(--ok) 60%,transparent);color:var(--ok)}
+.specbar .grow{flex:1 1 auto;min-width:8px}
+.ring{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.ring svg{width:34px;height:34px;transform:rotate(-90deg)}
+.ring .rt{font-size:11px;line-height:1.25;white-space:nowrap}
+.ring .rt b{display:block;font-size:13px;color:var(--key)}
+.ring .rt span{color:var(--mut)}
+
+/* ---------- 骨架 ---------- */
+.shell{
+  position:relative;z-index:1;display:grid;grid-template-columns:250px minmax(0,1fr);
+  gap:0;padding-top:calc(var(--hdr) + var(--spec));min-height:100vh;
+}
+.side{
+  position:sticky;top:calc(var(--hdr) + var(--spec));align-self:start;
+  height:calc(100vh - var(--hdr) - var(--spec));overflow-y:auto;overflow-x:hidden;
+  background:color-mix(in srgb,var(--ink) 62%,transparent);
+  border-right:1px solid var(--line);padding:12px 10px 40px;
+}
+.side .ssearch{position:relative;margin-bottom:12px}
+.side .ssearch input{
+  width:100%;background:var(--surf);border:1px solid var(--line);color:var(--tx);
+  border-radius:20px;padding:7px 12px 7px 30px;font:12px var(--sans);
+}
+.side .ssearch input:focus{outline:none;border-color:var(--fill);box-shadow:0 0 0 3px color-mix(in srgb,var(--fill) 18%,transparent)}
+.side .ssearch svg{position:absolute;left:9px;top:8px;width:14px;height:14px;opacity:.6}
+.grp{margin-bottom:14px}
+.grp .gh{
+  display:flex;align-items:center;gap:7px;padding:4px 8px;margin-bottom:5px;
+  font-size:10.5px;font-weight:800;letter-spacing:1.1px;color:var(--mut);text-transform:uppercase;
+}
+.grp .gh i{width:7px;height:7px;border-radius:2px;background:var(--gc);box-shadow:0 0 8px var(--gc);flex:0 0 auto}
+.grp .gh b{margin-left:auto;font-size:10px;color:var(--mut2);font-weight:700}
+.tab{
+  display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+  background:transparent;border:1px solid transparent;border-left:3px solid transparent;
+  color:var(--tx2);border-radius:0 var(--rs) var(--rs) 0;padding:7px 9px;margin-bottom:2px;
+  cursor:pointer;font:12.5px/1.35 var(--sans);transition:background .16s,color .16s,border-color .16s,transform .16s;
+}
+.tab:hover{background:var(--surf);color:var(--tx);transform:translateX(2px)}
+.tab.on{
+  background:linear-gradient(90deg,color-mix(in srgb,var(--gc) 24%,var(--surf)),var(--surf));
+  border-left-color:var(--gc);color:var(--tx);font-weight:700;
+}
+.tab .tn{flex:1 1 auto;min-width:0}
+.tab .badge{
+  flex:0 0 auto;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:9px;
+  background:var(--over);color:var(--mut);border:1px solid var(--line);
+}
+.tab .badge.has{background:color-mix(in srgb,var(--gc) 26%,transparent);color:var(--tx);border-color:var(--gc)}
+.tab .badge.full{background:var(--ok);color:#04150e;border-color:var(--ok)}
+.side .perf{
+  margin:16px 6px 0;height:26px;border-radius:4px;opacity:.5;
+  background:repeating-linear-gradient(90deg,var(--line2) 0 8px,transparent 8px 20px);
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+}
+.side .hint{font-size:10.5px;color:var(--mut2);padding:8px 8px 0;line-height:1.6}
+.side .hint kbd{
+  background:var(--over);border:1px solid var(--line2);border-bottom-width:2px;
+  border-radius:4px;padding:0 4px;font:10px var(--mono);color:var(--tx2);
+}
+
+/* ---------- 工作区 ---------- */
+.work{padding:18px 20px 90px;min-width:0}
+.crumb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;font-size:11.5px;color:var(--mut)}
+.crumb b{color:var(--gc,var(--key));font-weight:800;letter-spacing:.5px}
+.crumb .sep{opacity:.45}
+.crumb .doc{
+  margin-left:auto;font-size:11px;color:var(--fill);background:color-mix(in srgb,var(--fill) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--fill) 34%,transparent);border-radius:20px;padding:2px 10px;
+}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start}
+.card{
+  background:linear-gradient(180deg,var(--surf),var(--surf2));
+  border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:16px;
+  box-shadow:var(--sh);position:relative;overflow:hidden;
+  animation:rise .38s cubic-bezier(.2,.8,.25,1) both;
+}
+.card::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--gc,var(--key)),transparent 70%);opacity:.85;
+}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.card h2{margin:0 0 3px;font-size:16px;font-weight:800;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+.card h2 .n{
+  font:800 10px var(--mono);color:var(--ink);background:var(--gc,var(--key));
+  padding:2px 6px;border-radius:5px;letter-spacing:.5px;
+}
+.card .tip{font-size:11.5px;color:var(--mut);margin-bottom:14px;line-height:1.7}
+.card .tip code{font:11px var(--mono);color:var(--fill);background:var(--over);padding:1px 5px;border-radius:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+.f{display:flex;flex-direction:column;gap:5px;min-width:0}
+.f.full{grid-column:1/-1}
+.f>label{font-size:11.5px;color:var(--tx2);font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.f>label .lk{font-size:9.5px;font-weight:800;color:var(--viol);border:1px solid color-mix(in srgb,var(--viol) 45%,transparent);border-radius:4px;padding:0 4px}
+.f>label .req{color:var(--rim);font-weight:800}
+.f .msg{font-size:10.5px;line-height:1.5;min-height:0}
+.f .msg.w{color:var(--warn)}
+.f .msg.e{color:var(--bad)}
+.f .msg.g{color:var(--ok)}
+select,input[type=text],input[type=number],textarea{
+  border:1px solid var(--line2);border-radius:var(--rs);padding:7px 10px;font:13px var(--sans);
+  background:var(--over);color:var(--tx);width:100%;transition:border-color .15s,box-shadow .15s;
+}
+textarea{resize:vertical;min-height:64px;line-height:1.6;font-family:var(--sans)}
+select:focus,input:focus,textarea:focus{outline:none;border-color:var(--key);box-shadow:0 0 0 3px color-mix(in srgb,var(--key) 20%,transparent)}
+select:disabled{opacity:.5;cursor:not-allowed}
+input.bad,textarea.bad{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 16%,transparent)}
+input.good{border-color:color-mix(in srgb,var(--ok) 60%,transparent)}
+option{background:var(--surf);color:var(--tx)}
+button{
+  border:1px solid var(--line2);background:var(--over);color:var(--tx);border-radius:var(--rs);
+  padding:6px 12px;cursor:pointer;font:600 12.5px var(--sans);
+  transition:transform .12s,background .15s,border-color .15s,box-shadow .15s;white-space:nowrap;
+}
+button:hover{border-color:var(--key);background:color-mix(in srgb,var(--key) 14%,var(--over));transform:translateY(-1px)}
+button:active{transform:translateY(0) scale(.98)}
+button:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
+button.pri{
+  background:linear-gradient(135deg,var(--key),var(--key2));border-color:transparent;color:#20160a;font-weight:800;
+  box-shadow:0 4px 14px -6px color-mix(in srgb,var(--key) 70%,transparent);
+}
+button.pri:hover{background:linear-gradient(135deg,var(--key2),var(--key));box-shadow:0 6px 18px -6px color-mix(in srgb,var(--key) 85%,transparent)}
+button.cy{background:linear-gradient(135deg,var(--fill),var(--info));border-color:transparent;color:#04181e;font-weight:800}
+button.gh{background:transparent}
+button.mini{padding:3px 9px;font-size:11px;border-radius:6px}
+button.ico{padding:6px 8px;display:inline-flex;align-items:center;gap:5px}
+button.ico svg{width:14px;height:14px}
+button.danger:hover{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,var(--over));color:var(--bad)}
+.otherrow{display:none;gap:6px;margin-top:2px}
+.otherrow.show{display:flex;animation:rise .2s both}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.chip{
+  background:color-mix(in srgb,var(--fill) 15%,var(--over));
+  border:1px solid color-mix(in srgb,var(--fill) 38%,transparent);
+  border-radius:16px;padding:3px 6px 3px 11px;font-size:11.5px;display:flex;align-items:center;gap:7px;
+  animation:pop .2s cubic-bezier(.2,1.4,.4,1) both;max-width:100%;
+}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes pop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+.chip b{cursor:pointer;color:var(--bad);font-weight:900;font-size:13px;line-height:1;padding:0 2px;border-radius:4px}
+.chip b:hover{background:color-mix(in srgb,var(--bad) 22%,transparent)}
+.addrow{display:flex;gap:6px;margin-top:3px;flex-wrap:wrap}
+.addrow select{flex:1 1 150px;min-width:120px}
+.addrow input{flex:1.3 1 150px;min-width:120px}
+.exprs{display:flex;flex-wrap:wrap;gap:6px}
+.exprs label{
+  border:1px solid var(--line2);border-radius:16px;padding:4px 11px;font-size:11.5px;cursor:pointer;
+  user-select:none;background:var(--over);transition:all .15s;
+}
+.exprs label:hover{border-color:var(--key)}
+.exprs label.sel{background:linear-gradient(135deg,var(--key),var(--key2));border-color:transparent;color:#20160a;font-weight:700}
+.exprs input{position:absolute;opacity:0;width:0;height:0}
+.cnt{font:800 10.5px var(--mono);padding:1px 7px;border-radius:9px;background:var(--over);border:1px solid var(--line)}
+.cnt.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.cnt.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
+.cnt.mid{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent)}
+
+/* ---------- 行集（表格型页签） ---------- */
+.rows{margin-top:14px;border-top:1px dashed var(--line2);padding-top:12px}
+.rows .rh{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.rows .rh h3{margin:0;font-size:12.5px;font-weight:800;color:var(--tx2)}
+.rows .rh .n{font:800 10px var(--mono);background:var(--gc,var(--key));color:var(--ink);padding:1px 7px;border-radius:9px}
+.rows .rh .sp{flex:1 1 auto}
+.rlist{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;padding-right:4px}
+.ritem{
+  display:flex;align-items:center;gap:8px;background:var(--over);border:1px solid var(--line);
+  border-left:3px solid var(--gc,var(--key));border-radius:var(--rs);padding:6px 9px;font-size:11.5px;
+  animation:rise .22s both;cursor:grab;
+}
+.ritem.drag{opacity:.4}
+.ritem.over{border-color:var(--fill);box-shadow:0 0 0 2px color-mix(in srgb,var(--fill) 30%,transparent)}
+.ritem .idx{font:800 10px var(--mono);color:var(--mut);flex:0 0 auto;min-width:20px}
+.ritem .txt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx2)}
+.ritem .acts{display:flex;gap:3px;flex:0 0 auto}
+.ritem .acts button{padding:1px 6px;font-size:10.5px}
+.empty{font-size:11.5px;color:var(--mut2);padding:12px;text-align:center;border:1px dashed var(--line2);border-radius:var(--rs)}
+
+/* ---------- 输出监视器 ---------- */
+.mon{position:sticky;top:calc(var(--hdr) + var(--spec) + 18px)}
+.mon .mcard{
+  background:var(--ink);border:1px solid var(--line2);border-radius:var(--r);overflow:hidden;
+  box-shadow:var(--sh),inset 0 0 60px -30px color-mix(in srgb,var(--fill) 40%,transparent);
+  animation:rise .44s .06s cubic-bezier(.2,.8,.25,1) both;
+}
+.mon .mh{
+  display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);
+  background:linear-gradient(90deg,color-mix(in srgb,var(--gc,var(--key)) 18%,var(--surf)),var(--surf));
+}
+.mon .mh .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);animation:blink 2.4s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+.mon .mh h3{margin:0;font-size:11.5px;font-weight:800;letter-spacing:.8px;color:var(--tx2);text-transform:uppercase}
+.mon .mh .ln{margin-left:auto;font:10px var(--mono);color:var(--mut)}
+.mon .mbody{position:relative;padding:10px}
+.mon .mbody::before,.mon .mbody::after{
+  content:"";position:absolute;width:14px;height:14px;border:2px solid color-mix(in srgb,var(--key) 60%,transparent);pointer-events:none;
+}
+.mon .mbody::before{top:4px;left:4px;border-right:0;border-bottom:0}
+.mon .mbody::after{bottom:4px;right:4px;border-left:0;border-top:0}
+.mon pre{
+  margin:0;background:transparent;color:var(--tx2);white-space:pre-wrap;word-break:break-word;
+  font:11.5px/1.85 var(--mono);max-height:min(52vh,460px);overflow:auto;padding:8px 10px;
+}
+.mon pre .hl{color:var(--key)}
+.mon .mbar{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line);background:var(--surf);flex-wrap:wrap}
+.mon .mbar .st{font-size:10.5px;color:var(--ok);align-self:center;margin-left:auto;font-family:var(--mono)}
+.mon .checks{padding:10px 12px;border-top:1px solid var(--line);background:var(--surf2)}
+.mon .checks h4{margin:0 0 7px;font-size:11px;font-weight:800;color:var(--mut);letter-spacing:.6px}
+.vrow{display:flex;align-items:flex-start;gap:7px;font-size:11px;line-height:1.55;padding:2px 0;color:var(--tx2)}
+.vrow i{flex:0 0 auto;width:14px;text-align:center;font-style:normal;font-weight:900}
+.vrow.ok i{color:var(--ok)}.vrow.w i{color:var(--warn)}.vrow.e i{color:var(--bad)}
+.vrow.ok{color:var(--mut)}
+
+/* ---------- 门禁 ---------- */
+.gate{border-left:3px solid var(--gc,var(--key))}
+.gate .gh2{display:flex;align-items:center;gap:9px;margin-bottom:10px;flex-wrap:wrap}
+.gate .gh2 h2{margin:0;font-size:14px}
+.gate .gh2 .pct{font:800 11px var(--mono);color:var(--gc,var(--key));margin-left:auto}
+.gate .bar{height:5px;border-radius:4px;background:var(--over);overflow:hidden;margin-bottom:12px}
+.gate .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gc,var(--key)),var(--fill));transition:width .5s cubic-bezier(.2,.8,.25,1);box-shadow:0 0 10px var(--gc,var(--key))}
+.gitems{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.gitem{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;line-height:1.55;cursor:pointer;padding:4px 6px;border-radius:6px;transition:background .15s}
+.gitem:hover{background:var(--over)}
+.gitem input{position:absolute;opacity:0;width:0;height:0}
+.gitem .bx{
+  flex:0 0 auto;width:15px;height:15px;border:1.5px solid var(--line2);border-radius:4px;margin-top:2px;
+  display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:transparent;transition:all .18s;
+}
+.gitem.done .bx{background:var(--ok);border-color:var(--ok);color:#04150e}
+.gitem.done span{color:var(--mut);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--ok) 60%,transparent)}
+
+/* ---------- Toast / Modal ---------- */
+#toasts{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;flex-direction:column;gap:8px;max-width:min(360px,90vw)}
+.toast{
+  display:flex;align-items:flex-start;gap:9px;background:var(--surf);border:1px solid var(--line2);
+  border-left:3px solid var(--ok);border-radius:var(--rs);padding:10px 13px;font-size:12px;color:var(--tx);
+  box-shadow:0 12px 30px -12px #000;animation:tin .3s cubic-bezier(.2,1.2,.3,1) both;
+}
+.toast.w{border-left-color:var(--warn)}.toast.e{border-left-color:var(--bad)}.toast.i{border-left-color:var(--info)}
+.toast.out{animation:tout .25s ease-in both}
+.toast i{font-style:normal;font-weight:900;flex:0 0 auto}
+.toast.ok i{color:var(--ok)}.toast.w i{color:var(--warn)}.toast.e i{color:var(--bad)}.toast.i i{color:var(--info)}
+@keyframes tin{from{opacity:0;transform:translateX(30px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateX(30px) scale(.96)}}
+.scrim{position:fixed;inset:0;z-index:70;background:var(--scrim);backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;padding:20px}
+.scrim.on{display:flex;animation:fade .2s both}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.modal{
+  background:linear-gradient(180deg,var(--surf),var(--surf2));border:1px solid var(--line2);border-radius:16px;
+  max-width:720px;width:100%;max-height:84vh;overflow-y:auto;box-shadow:0 30px 70px -25px #000;
+  animation:rise .3s cubic-bezier(.2,.9,.25,1) both;
+}
+.modal .mh2{display:flex;align-items:center;gap:10px;padding:15px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surf);z-index:2}
+.modal .mh2 h3{margin:0;font-size:15px;font-weight:800}
+.modal .mh2 button{margin-left:auto}
+.modal .mb{padding:18px 20px}
+.modal h4{margin:16px 0 7px;font-size:12.5px;color:var(--key);font-weight:800;letter-spacing:.4px}
+.modal h4:first-child{margin-top:0}
+.modal p,.modal li{font-size:12.5px;line-height:1.8;color:var(--tx2)}
+.modal ul{margin:6px 0;padding-left:20px}
+.modal kbd{background:var(--over);border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;padding:1px 6px;font:11px var(--mono);color:var(--tx)}
+.modal table{width:100%;border-collapse:collapse;font-size:11.5px;margin:6px 0}
+.modal th,.modal td{border:1px solid var(--line);padding:5px 8px;text-align:left}
+.modal th{background:var(--over);color:var(--tx2);font-weight:700}
+.modal .flow{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.modal .flow span{font:700 10.5px var(--mono);padding:3px 8px;border-radius:6px;background:var(--over);border:1px solid var(--line2)}
+.notice{
+  font-size:11.5px;line-height:1.7;color:var(--tx2);border-radius:var(--rs);padding:9px 12px;margin-bottom:14px;
+  background:color-mix(in srgb,var(--warn) 11%,var(--surf));border:1px solid color-mix(in srgb,var(--warn) 34%,transparent);
+}
+.notice b{color:var(--warn)}
+.notice.info{background:color-mix(in srgb,var(--fill) 10%,var(--surf));border-color:color-mix(in srgb,var(--fill) 32%,transparent)}
+.notice.info b{color:var(--fill)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.mobtoggle{display:none}
+
+/* ---------- 响应式 ---------- */
+@media(max-width:1240px){
+  .cols{grid-template-columns:minmax(0,1fr) 340px}
+}
+@media(max-width:1080px){
+  .cols{grid-template-columns:minmax(0,1fr)}
+  .mon{position:static}
+  .mon pre{max-height:300px}
+}
+@media(max-width:860px){
+  :root{--hdr:52px;--spec:48px}
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{
+    position:fixed;top:calc(var(--hdr) + var(--spec));left:0;bottom:0;width:264px;z-index:38;
+    height:auto;transform:translateX(-102%);transition:transform .28s cubic-bezier(.2,.8,.25,1);
+    background:var(--bg2);box-shadow:14px 0 40px -20px #000;
+  }
+  .side.open{transform:none}
+  .mobtoggle{display:inline-flex}
+  .brand .t2{display:none}
+  .work{padding:14px 13px 80px}
+  .grid,.gitems{grid-template-columns:1fr}
+  .projbox .pn{max-width:none;flex:1 1 100px}
+  .epwrap label{display:none}
+  .ops .lbl{display:none}
+  .ops button{padding:6px 9px}
+}
+@media(max-width:700px){
+  .brand .t1,.brand .t2{display:none}
+  .appbar{gap:8px;padding:0 10px}
+  .projbox{gap:6px}
+  .projbox .pn{min-width:70px;padding:6px 8px;font-size:12px}
+  .epwrap select{min-width:64px;padding:4px 6px;font-size:12px}
+  #epAdd{display:none}
+  .ops{gap:4px}
+  .ops button{padding:6px 7px}
+}
+@media(max-width:560px){
+  .brand svg{width:24px;height:24px}
+  .specbar{gap:8px;padding:0 10px}
+  .specbar select{min-width:96px;font-size:11.5px}
+  .ring .rt{display:none}
+  .card{padding:13px 13px}
+  .addrow select,.addrow input{flex:1 1 100%}
+  .mon .mbar{gap:5px}
+  .mon .mbar button{padding:4px 8px;font-size:11px}
+  .crumb .doc{margin-left:0;font-size:10px}
+}
+/* 移动抽屉遮罩 */
+.sidescrim{position:fixed;inset:0;z-index:37;background:var(--scrim);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .25s}
+.sidescrim.on{opacity:1;pointer-events:auto}
+@media(min-width:861px){.sidescrim{display:none}}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i class="aur"></i><i class="grain"></i><i class="scan"></i></div>
+
+<header class="appbar">
+  <button class="ico gh mobtoggle" id="mobBtn" aria-label="切换页签列表">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+  </button>
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#ffb020"/><stop offset="1" stop-color="#ff3d81"/>
+        </linearGradient>
+      </defs>
+      <rect x="4" y="17" width="40" height="26" rx="3.5" fill="#141f34" stroke="url(#lg1)" stroke-width="2"/>
+      <path d="M4 17 L44 17 L44 10 L4 10 Z" fill="url(#lg1)"/>
+      <path d="M11 10 L7 17 M20 10 L16 17 M29 10 L25 17 M38 10 L34 17" stroke="#0b1220" stroke-width="2.4"/>
+      <circle cx="24" cy="30" r="6.5" fill="none" stroke="#22d3ee" stroke-width="2"/>
+      <path d="M22 27.5 L28 30 L22 32.5 Z" fill="#22d3ee"/>
+    </svg>
+    <div>
+      <div class="t1">短剧<em>制片台</em> v4</div>
+      <div class="t2">范本速填 · 门禁核销 · 25页签</div>
+    </div>
+  </div>
+  <div class="projbox">
+    <input class="pn" id="projName" type="text" placeholder="剧名（自动保存）" aria-label="剧名">
+    <div class="epwrap">
+      <label for="epSel">集</label>
+      <select id="epSel" aria-label="当前集数"></select>
+      <button class="mini gh" id="epAdd" title="增加一集">＋</button>
+    </div>
+  </div>
+  <div class="ops">
+    <button class="ico cy" id="btnBundle" title="导出全部页签为一个 Markdown 交付包">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+      <span class="lbl">导出交付包</span>
+    </button>
+    <button class="ico gh" id="btnProj" title="导出/导入项目存档（含选项池、行集、门禁）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      <span class="lbl">存档</span>
+    </button>
+    <button class="ico gh" id="btnTheme" title="切换影院/日光配色">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+    </button>
+    <button class="ico gh" id="btnHelp" title="使用说明与快捷键">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 113.5 2.3c-.7.4-1 .9-1 1.7"/><circle cx="12" cy="17" r=".8" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="specbar">
+  <div class="sg"><span>题材大类</span><select id="gSel"></select></div>
+  <div class="sg"><span>子题材</span><select id="sSel"></select></div>
+  <div class="sg"><span>画幅锁</span><select id="lockRatio"></select></div>
+  <div class="sg"><span>口型锁</span><select id="lockLip"></select></div>
+  <span class="lockpill" id="pillStyle">风格句未定</span>
+  <span class="grow"></span>
+  <div class="ring" title="全剧门禁完成度">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="16" fill="none" stroke="var(--line2)" stroke-width="4"/>
+      <circle id="ringArc" cx="20" cy="20" r="16" fill="none" stroke="var(--key)" stroke-width="4"
+        stroke-linecap="round" stroke-dasharray="100.53" stroke-dashoffset="100.53"
+        style="transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.25,1)"/>
+    </svg>
+    <div class="rt"><b id="ringPct">0%</b><span id="ringTxt">门禁 0/0</span></div>
+  </div>
+</div>
+
+<div class="shell">
+  <aside class="side" id="side">
+    <div class="ssearch">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+      <input id="tabSearch" type="text" placeholder="搜页签 / 字段  Ctrl+K" aria-label="搜索页签与字段">
+    </div>
+    <nav id="nav"></nav>
+    <div class="perf" aria-hidden="true"></div>
+    <div class="hint">
+      <kbd>Ctrl</kbd>+<kbd>K</kbd> 搜索 · <kbd>Alt</kbd>+<kbd>←→</kbd> 切页签<br>
+      <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 复制当前输出<br>
+      数据自动存本地，换机用「存档」导出。
+    </div>
+  </aside>
+  <main class="work"><div id="host"></div></main>
+</div>
+
+<div class="sidescrim" id="sideScrim"></div>
+<div id="toasts" aria-live="polite"></div>
+<div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
+<input type="file" id="impPool" accept=".json" class="sr" aria-hidden="true">
+<input type="file" id="impProj" accept=".json" class="sr" aria-hidden="true">
+<script>
+"use strict";
+/* ==================================================================
+   短剧制片台 v4
+   数据层：视觉族池(8+2合并) · 题材映射(10大类/70+子题材) · 全局池
+   状态层：项目级 glob + 分集级 eps + 选项池 pool + 门禁 gates
+   ================================================================== */
+
+/* ---------- 视觉族池（8套 + 2合并族） ---------- */
+const POOLSETS={
+ xuanhuan:{
+  pj_style:["3D国漫玄幻CG","2D扁平"],
+  fb_style:["3D国漫玄幻CG，电影级渲染，PBR物理材质，体积光与粒子特效层次丰富，细节精致，空间纵深清晰，无字幕、无文字、无水印、无LOGO","2D扁平动漫风格，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["青灰石色与云雾白为主调，朱红鎏金点缀，正午顶光偏东十五度，色温中性偏暖，明暗对比清晰，空间通透","暖金调为主，朱红点缀，黄昏逆光自西，色温暖黄，柔光漫射","墨黑调为主，金纹点缀，夜战单点顶光，色温冷白，高对比硬光"],
+  ch_cloth:["青白渐变广袖仙裙","素白内衬+青色外袍","墨绿锦纹圆领袍","银线云纹广袖","洗旧青灰布衣短打"],
+  ch_shoe:["草鞋","云纹靴","白袜黑布鞋"],
+  ch_hair:["高束黑色马尾+青玉发冠","齐耳黑色短发","银白长发","墨发披肩+玉簪"],
+  pr_mat:["温润玉质半透","灵木纹理","能量流体质感","灵纹浮雕描金"],
+  pr_glow:["金红流光流转","青光微光脉动","冷白电光缠绕","无自发光仅棚拍光"],
+  sc_env:["山巅白玉石平台","青瓦飞檐殿宇","山腰云海翻涌","聚灵阵纹环刻","灵田药圃阶梯"],
+  sc_vis:["聚灵阵青光纹路","青铜灯柱","丹匣石座","飞檐风铃","悬浮灵石"],
+  fx_words:["剑气冲击波","灵气波纹","法阵光效","火焰喷涌","寒冰凝结","风刃切割","粒子汇聚","残影拖尾","金红流光流转"],
+  sfx_words:["灵气嗡鸣","剑鸣","法阵启动声","兽吼","风云涌动","衣袍猎猎"],
+  bgm_style:["中国风史诗管弦，古筝+战鼓+弦乐群","国风电子混合，笛+低音鼓"],
+  bgm_inst:["古筝","战鼓","箫","笛"],
+  ti_pattern:["【宝物】现世那一刻，全宗沉默了","灵根碎了？她一招打进前三","被逐出师门那天，她的剑醒了"],
+  cover_style:["高潮帧+灵气光效+群像剪影","主角持物特写+阵纹光背景"],
+  pj_tags:["玄幻","修仙","爽文","大女主","灵根","宗门","系统","异能"]},
+ guzhuang:{
+  pj_style:["写实电影级","3D国漫CG"],
+  fb_style:["写实电影级质感，古装剧电影感，织物与金属PBR材质，光影厚重，服装材质考究，无字幕、无文字、无水印、无LOGO","3D国漫CG，古装渲染，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["暖金调为主，朱红点缀，室内烛光多点暖光，色温暖黄3200K感，柔光低对比","灰青调为主，雪白与暗红点缀，冬日散射光，色温偏冷，中高对比"],
+  ch_cloth:["月白襦裙+琵琶袖","绛红飞鱼服","靛蓝直裰","锦纱褙子+百迭裙","素色圆领袍"],
+  ch_shoe:["黑布靴","绣花鞋","木屐"],
+  ch_hair:["垂髻+金步摇","高髻+玉冠","侧垂发髻+银簪","半披发+玉簪"],
+  pr_mat:["红铜鎏金","青瓷釉面","丝绸绣面","紫檀木","羊脂玉"],
+  pr_glow:["烛光暖晕","无自发光仅棚拍光"],
+  sc_env:["朱门深院","雕梁画栋正堂","青石长巷","竹林月门","烛台屏风内室"],
+  sc_vis:["宫灯","香炉青烟","屏风","圣旨黄绢","玉佩流苏"],
+  fx_words:["烛火摇曳","雨滴滑落","雪花飞舞","袖风扬尘","香烟袅袅","水墨晕染","花瓣飘落"],
+  sfx_words:["青石脚步","雨打屋檐","古琴弦音","木门吱呀","铜漏滴声","环佩轻响"],
+  bgm_style:["国风抒情，箫/笛+弦乐","宫廷雅乐，编钟+笙"],
+  bgm_inst:["箫","笛","古琴","笙"],
+  ti_pattern:["订亲宴上，她烧了婚书","全府最不受宠的姨娘，竟是……","他跪在雪里三日，只为她一句原谅"],
+  cover_style:["人物泪眼/对视特写+深宅对称构图","红衣/素衣背影+朱门纵深"],
+  pj_tags:["古装","宅斗","宫廷","大女主","虐恋","服化道","权谋","古言"]},
+ dushi:{
+  pj_style:["写实电影级","AI写实漫剧"],
+  fb_style:["3D写实电影级渲染，自然光感，皮肤次表面散射质感，色调干净通透，人物比例写实，细节丰富，无字幕、无文字、无水印、无LOGO","AI写实漫剧质感，运镜自然真实有细节，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["暖木褐与米白为主调，天蓝与浅粉点缀，大面积自然窗光自右后，色温暖黄，柔光漫射低对比，画面通透干净","暖橙调为主，街灯点缀，黄昏逆光，色温暖橙，中对比"],
+  ch_cloth:["白衬衫+深蓝百褶裙校服","卡其工装外套+牛仔裤","白衬衫+黑西裤","针织开衫+百褶裙","连帽卫衣+工装裤"],
+  ch_shoe:["白球鞋","皮鞋","帆布鞋"],
+  ch_hair:["齐耳黑色短发","高马尾","黑色长直发","碎盖短发"],
+  pr_mat:["925银质感","磨砂金属","玻璃","皮革","塑料"],
+  pr_glow:["无自发光仅棚拍光","屏幕冷光反射"],
+  sc_env:["教室黑板课桌","旧巷砖墙","便利店霓虹","天台水塔","写字楼格子间"],
+  sc_vis:["雏菊花盆","银链","童军哨","黑板倒计时","工牌"],
+  fx_words:["霓虹散景","屏幕反光","雨夜反光","车灯扫过","蒸汽升腾","人群虚化"],
+  sfx_words:["键盘敲击","地铁轰鸣","手机震动","门开关","咖啡机声","哨声"],
+  bgm_style:["都市轻音乐，钢琴+吉他","流行抒情，钢琴+弦乐"],
+  bgm_inst:["钢琴","吉他"],
+  ti_pattern:["转学第一天，全校炸了","他隐藏身份三年，被她一眼识破","毕业那天，她把情书塞进了他书包"],
+  cover_style:["双人对峙近景+校园/街道虚化","单人回眸+逆光轮廓"],
+  pj_tags:["都市","校园","甜宠","虐恋","职场","逆袭","霸总","闪婚"]},
+ kehuan:{
+  pj_style:["写实电影级","3D科幻CG"],
+  fb_style:["3D高精度CG渲染，冷调高对比光影，金属与废墟材质细节丰富，体积光与雾气氛围，画面压迫感强，无字幕、无文字、无水印、无LOGO","3D科幻CG渲染，全息PBR材质，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["灰褐尘色为主调，霓虹青紫与警示橙点缀，顶部漫射光加局部点光源，色温偏冷，中高对比，雾气与体积光明显","青黑冷调为主，全息蓝点缀，夜间霓虹侧光，色温冷白，高对比"],
+  ch_cloth:["灰白机能连体服","战术背心+保暖内层","银灰防护服","末世补丁风衣"],
+  ch_shoe:["战术靴","保暖靴"],
+  ch_hair:["利落短发+护目镜推顶","低马尾","寸头"],
+  pr_mat:["合金磨砂","碳纤维织纹","全息膜","陶瓷装甲"],
+  pr_glow:["全息蓝光流动","警示红光闪烁","能量护盾微光"],
+  sc_env:["废墟断壁残垣","基地金属舱门","霓虹湿街","服务器机房阵列","避难所帐篷区"],
+  sc_vis:["全息地图","能量核心","警示灯带","机械臂","配额牌"],
+  fx_words:["全息投影","数据流粒子","电光缠绕","机甲光效","警示红光闪烁","能量护盾波纹"],
+  sfx_words:["伺服电机","警报声","能量充能","气闸嘶声","电子提示音"],
+  bgm_style:["电子合成器浪潮","工业低音+脉冲节奏"],
+  bgm_inst:["合成器","电子鼓"],
+  ti_pattern:["末世第7天，我的基地觉醒了","AI说会保护人类，然后锁上了门","最后一艘飞船起飞时，她按下了停止键"],
+  cover_style:["机甲/废墟全景+人物背影剪影","全息界面光映脸特写"],
+  pj_tags:["科幻","末世","基建","AI","生存","赛博","机甲"]},
+ xunyi:{
+  pj_style:["写实电影级"],
+  fb_style:["写实悬疑电影感，低照度噪点控制，冷调高对比光影，运镜自然，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["冷蓝墨黑为主调，烛光暖橙点缀，单点侧光自左前，色温冷暖对撞，高对比硬光，阴影层次深","灰绿调为主，手电冷光点缀，室内低照度，色温偏冷，中对比"],
+  ch_cloth:["深灰风衣+高领毛衣","米色针织+直筒裤","黑西装+白衬衫","旧夹克+工装裤"],
+  ch_shoe:["皮鞋","旧运动鞋"],
+  ch_hair:["整齐侧分短发","低马尾","微乱中发"],
+  pr_mat:["旧黄铜","泛黄纸张","皮革磨损","哑光黑金属"],
+  pr_glow:["无自发光仅棚拍光","手电单点冷光"],
+  sc_env:["老公寓楼道","地下室档案间","雨夜停车场","走廊声控灯","废弃工厂"],
+  sc_vis:["案卷照片墙","红线连接","旧怀表","声控灯","放大镜"],
+  fx_words:["心跳频闪","呼吸模糊","手电光锥","阴影晃动","尘埃光柱","胶片颗粒"],
+  sfx_words:["地板吱呀","钟表滴答","远雷","呼吸声","纸页翻动"],
+  bgm_style:["低频悬疑弦乐","极简钢琴+环境噪音"],
+  bgm_inst:["大提琴","低频合成"],
+  ti_pattern:["失踪第7天，门铃响了","整栋楼都说没见过他","监控里，他身后多了一个人"],
+  cover_style:["半脸阴影+单光源光锥","证物特写+红线背景"],
+  pj_tags:["悬疑","推理","反转","烧脑","悬案","灵异","犯罪"]},
+ niandai:{
+  pj_style:["写实电影级","AI写实漫剧"],
+  fb_style:["写实电影级质感，胶片颗粒感，低饱和历史色调，光影厚重，棉麻与搪瓷PBR质感，服装材质考究，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["暖黄怀旧调为主，砖红点缀，正午自然顶光，色温暖黄，柔光中对比","灰蓝冷调为主，搪瓷绿点缀，冬日散射光，色温偏冷，低饱和"],
+  ch_cloth:["碎花棉袄+黑棉裤","灰蓝工装+袖套","列宁装+围巾","粗布斜襟短褂+腰带","学生装+麻花辫"],
+  ch_shoe:["黑布鞋","解放鞋","布鞋"],
+  ch_hair:["双麻花辫","齐耳短发","盘发+头巾","侧分短发"],
+  pr_mat:["搪瓷釉面","红铜","粗棉布","老木箱","泛黄纸张"],
+  pr_glow:["无自发光仅棚拍光","煤油灯暖晕"],
+  sc_env:["公社大院","供销社柜台","老厂区红砖房","田埂麦浪","炕头木窗"],
+  sc_vis:["搪瓷缸","大字报角","二八自行车","广播喇叭","缝纫机"],
+  fx_words:["蒸汽升腾","麦浪扬尘","雪花飞舞","煤油灯闪烁","胶片颗粒"],
+  sfx_words:["广播喇叭","自行车铃","缝纫机声","鸡鸣","白杨风声"],
+  bgm_style:["怀旧民乐，唢呐+板胡","年代抒情，手风琴+弦乐"],
+  bgm_inst:["唢呐","手风琴","板胡"],
+  ti_pattern:["八二年，她承包了全县第一家供销社","公社最看不起的知青，重生后买下了整个生产队","分田到户那天，她第一个签字"],
+  cover_style:["人物笑容特写+大院/麦浪纵深","搪瓷缸/大红花的特写+怀旧暖调"],
+  pj_tags:["年代","乡村","致富","家庭伦理","知青","改革开放","种田"]},
+ junshi:{
+  pj_style:["写实电影级"],
+  fb_style:["写实电影级质感，胶片颗粒感，低饱和历史色调，迷彩与金属PBR材质，光影厚重，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["铁灰调为主，国旗红点缀，晨训侧逆光自东，色温中性，中高对比","沙黄调为主，迷彩绿点缀，边塞顶光，色温偏暖，高对比硬光"],
+  ch_cloth:["迷彩作训服+战术背心","常服+肩章","体能训练T+迷彩裤","冬执勤大衣"],
+  ch_shoe:["作战靴","作训鞋"],
+  ch_hair:["寸头","帽下整齐短发","帽下低髻"],
+  pr_mat:["枪械磨砂","黄铜徽章","帆布织带","电木电台"],
+  pr_glow:["无自发光仅棚拍光","信号弹红绿光"],
+  sc_env:["训练场障碍道","边哨所岗亭","指挥所沙盘","营房铺位区","地下坑道"],
+  sc_vis:["沙盘红蓝标","电台天线","军功章","伪装网","信号弹"],
+  fx_words:["枪口火光","爆炸尘云","信号弹曳光","电波干扰纹","风雪粒子"],
+  sfx_words:["口号声","枪声","电台呼叫","引擎轰鸣","警报声"],
+  bgm_style:["军旅进行曲，铜管+小军鼓","史诗弦乐+合唱"],
+  bgm_inst:["铜管","小军鼓"],
+  ti_pattern:["退伍那天，全团为他送行","女连长接手了最难的哨所","谍战第三年，他的上线终于出现"],
+  cover_style:["敬礼特写+队列纵深","边哨剪影+风雪"],
+  pj_tags:["军旅","战争","谍战","热血","家国"]},
+ xiju:{
+  pj_style:["写实电影级","2D扁平"],
+  fb_style:["3D国漫风格渲染，色彩明快饱和，人物造型圆润讨喜，光线柔和均匀，细节干净，无字幕、无文字、无水印、无LOGO"],
+  fb_tone:["明亮暖调为主，高饱和糖果色点缀，正午均匀顶光，色温暖白，低对比柔光","奶油调为主，糖果色点缀，室内柔光漫射，色温暖黄，低对比"],
+  ch_cloth:["亮色卫衣+棒球帽","波点衬衫+背带裤","卡通印花T+工装背带"],
+  ch_shoe:["帆布鞋","运动鞋"],
+  ch_hair:["蓬松短发","双丸子头","寸头"],
+  pr_mat:["塑料","毛绒","糖纸"],
+  pr_glow:["无自发光仅棚拍光"],
+  sc_env:["补习班教室","社区广场","奶茶店","游乐园","老街市集"],
+  sc_vis:["夸张道具","泡泡","彩带","黑板涂鸦"],
+  fx_words:["泡泡漂浮","彩带爆开","漫画速度线","光环星星"],
+  sfx_words:["滑哨","弹簧音","人群笑声","卡通弹跳音"],
+  bgm_style:["轻快喜剧，尤克里里+口哨","拉格泰姆钢琴"],
+  bgm_inst:["尤克里里","钢琴"],
+  ti_pattern:["转校生报到那天，全班疯了","他和死对头被分到了同一桌","相亲对象居然是她老板"],
+  cover_style:["夸张表情特写+亮色背景","双人搞笑pose+漫画速度线"],
+  pj_tags:["喜剧","搞笑","轻松","治愈","日常","萌宝","团宠"]}
+};
+POOLSETS.wuxia=(function(){const b=POOLSETS.guzhuang,o={};Object.keys(b).forEach(k=>o[k]=b[k].slice());
+ const ex={ch_cloth:["玄色劲装短打+革带","素布镖师短打","斗笠蓑衣"],ch_shoe:["薄底快靴","草鞋"],
+  sc_env:["客栈大堂","竹林剑坪","悬崖栈道","山门石阶"],sc_vis:["剑穗","酒葫芦","斗笠","藏宝图卷"],
+  fx_words:["剑气冲击波","内力震波","轻功残影","刀光横扫"],sfx_words:["剑鸣","拳风","酒葫灌水声","轻功点地声"],
+  bgm_style:["江湖琴箫，古筝+箫"],ti_pattern:["他下山那天，江湖变了颜色","客栈小二，藏着天下第一剑"],pj_tags:["武侠","江湖","门派","恩怨"]};
+ Object.keys(ex).forEach(k=>{o[k]=(o[k]||[]).concat(ex[k])});return o})();
+POOLSETS.campus=(function(){const b=POOLSETS.dushi,o={};Object.keys(b).forEach(k=>o[k]=b[k].slice());
+ const ex={ch_cloth:["蓝白运动校服","白衬衫+红领巾"],sc_env:["操场篮球架","图书馆窗边","教学楼天台"],
+  sc_vis:["高考倒计时","试卷","奶茶杯","校徽"],sfx_words:["上课铃","朗读声","篮球拍地"],
+  fx_words:["粉笔灰光柱","夏日蝉光斑"],ti_pattern:["开学第一天，她迟到了全校瞩目","他把志愿表改成了她的城市"],pj_tags:["校园","青春","初恋","高考","成长"]};
+ Object.keys(ex).forEach(k=>{o[k]=(o[k]||[]).concat(ex[k])});return o})();
+
+/* ---------- 题材大类（10）→ 视觉族 + 子题材 ---------- */
+const GENRES={
+ xuanhuan:{name:"玄幻仙侠",set:"xuanhuan",subs:["玄幻","仙侠","修真","系统流","异能","高手下山","神豪","神医","赘婿","兵王","战神","强者回归","脑洞"]},
+ wuxia:{name:"武侠江湖",set:"wuxia",subs:["武侠","江湖恩怨","门派争斗","古装大剧","历史架空"]},
+ guzhuang:{name:"古装宫宅",set:"guzhuang",subs:["古装","古言","宫斗","宅斗","权谋","女帝","王妃","真假千金","穿越古代"]},
+ dushi:{name:"都市现言",set:"dushi",subs:["都市","现代言情","豪门总裁","甜宠","虐恋","闪婚","追妻火葬场","替身","马甲","欢喜冤家","职场","商战","娱乐明星","重生都市"]},
+ campus:{name:"青春校园",set:"campus",subs:["校园","青春","初恋","成长","女性成长","小人物","治愈"]},
+ niandai:{name:"年代民国",set:"niandai",subs:["年代","民国风","乡村","种田经商","致富","家庭伦理","知青"]},
+ kehuan:{name:"科幻末世",set:"kehuan",subs:["科幻","末世","未来","赛博","机甲","异能科幻","重生末世"]},
+ xunyi:{name:"悬疑灵异",set:"xunyi",subs:["悬疑","推理","烧脑","灵异","惊悚","犯罪侦查","单元案"]},
+ junshi:{name:"军旅战争",set:"junshi",subs:["军旅","战争","谍战","热血","家国"]},
+ xiju:{name:"喜剧轻松",set:"xiju",subs:["喜剧","搞笑","日常","萌宝团宠","欢喜冤家","治愈"]}
+};
+
+/* ---------- 全局池（不随题材变） ---------- */
+const BUILTIN={
+ /* 立项 */
+ pj_route:["AI漫剧","真人漫剧","AI写实漫剧"],
+ pj_ratio:["16:9 横屏","9:16 竖屏"],
+ pj_dur:["1:00","1:05","1:10"],
+ pj_cadence:["日更","隔日更","周三更"],
+ pj_platforms:["抖音","快手","视频号","B站","小红书"],
+ pj_video:["Wan2.2-I2V-A14B 本地","Wan2.2-TI2V-5B 本地","Wan2.2-S2V-14B 本地(口型)","在线兜底-即梦2.5","在线兜底-豆包2.0Mini"],
+ pj_img:["Qwen-Image 在线(Qwen Chat)","Qwen-Image 本地(ComfyUI)","Qwen-Image API(DashScope)"],
+ pj_lip:["路线A：S2V原生口型","路线B：后期对口"],
+ pj_deploy:["A ComfyUI","B 官方命令行","C Diffusers"],
+ pj_upscale:["剪映画质增强","RIFE+Real-ESRGAN 本地","Topaz Video AI"],
+ pj_order:["先剪后超（默认）","先超后剪（关键集）"],
+ pj_accel:["blockswap","teacache","lightx2v","cache-dit","不开加速"],
+ pj_voice:["TTS音色","真人配音"],
+ pj_music:["平台曲库","AI生成音乐"],
+ pj_risk:["显存不足","角色一致性崩","平台拦截频繁","产能不足断更","数据持续低迷","版权投诉"],
+ /* 环境验收 */
+ ev_item:["验收1：官方示例5s出片","验收2：角色板首帧跟随","测试1：六段式角色板草稿","测试2：Edit局部修复"],
+ ev_model:["Wan2.2-I2V-A14B","Wan2.2-TI2V-5B","Wan2.2-T2V-A14B","Wan2.2-S2V-14B","Qwen-Image-2512","Qwen-Image-Edit-2511"],
+ ev_size:["1280*720","832*480","720*1280","480*832","2K 16:9","2K 1:1"],
+ ev_pass:["过","不过"],
+ ev_sched:["当天可出片","必须过夜批量"],
+ /* 成本排期 */
+ cs_stage:["GO1 分镜","GO2 资产","GO3 出片","GO4 音频","GO5 剪辑","GO6 超分","GO7 发布"],
+ cs_cost:["本地电费","在线兜底按秒","Qwen API","TTS会员","音乐授权","超分工具摊销","工时"],
+ cs_delay:["无延误","重roll超时","拦截改写","环境故障","资产返工","音频返工"],
+ /* 配额与拦截 */
+ qt_platform:["豆包","即梦","可灵","Qwen Chat","其他"],
+ bl_class:["1 真人脸检测","2 敏感词","3 IP侵权","4 暴力血腥","5 色情低俗","6 政治宗教迷信"],
+ bl_level:["L1","L2","L3"],
+ bl_result:["过","仍拦"],
+ /* 叙事结构 */
+ ns_struct:["A 打脸反转","B 危机升级","C 情感拉扯","D 闯关推进","E 双线对照"],
+ ns_hook:["冲突中段切入","反常事件","悬念台词","结果前置","时限压迫","身份错位","视听冲击","情绪特写"],
+ ns_tail:["半句台词","骤停动作","新信息投掷","反转视角","抉择悬置","时间跳跃预告"],
+ ns_line:["威胁：条件+后果","试探：反问+观察","示弱：承认+转折","挑衅：贬低+邀请","揭示：短促断言","诀别：平静+重话","记忆点：反常识金句"],
+ ns_curve:["铺垫→转折→高潮→悬念尾"],
+ /* 剧本场景 */
+ sp_time:["日","夜","黄昏","清晨"],
+ sp_inout:["内","外"],
+ sp_trans:["叠化","闪白","黑场","匹配转场","甩镜转场"],
+ sp_emo:["压抑","决绝","屈辱","挑衅","震惊","悲恸","温暖","冷峻","狂喜","恐惧"],
+ /* 分镜文件头 */
+ fb_ratio:["16:9","9:16"],
+ fb_model:["Wan2.2-I2V-A14B","Wan2.2-TI2V-5B","Wan2.2-S2V-14B","在线-即梦2.5","在线-豆包2.0Mini"],
+ /* 角色 */
+ ch_gender:["女","男"],
+ ch_body:["瘦小但脊背挺直","身形修长挺拔","匀称中等","健壮宽肩","清瘦高挑"],
+ ch_face:["圆脸","鹅蛋脸","方脸","瓜子脸"],
+ ch_brow:["柳叶眉","剑眉","平眉","远山眉"],
+ ch_eye:["大眼睛","丹凤眼","桃花眼","深邃眼"],
+ ch_temper:["清冷","倔强","痞气","温柔","冷峻","天真","隐忍","狠辣"],
+ ch_expr:["喜悦","大笑","浅笑","悲伤落泪","愤怒瞪眼","震惊错愕","恐惧慌张","厌恶嫌弃","轻蔑嘲讽","平静无波","疑惑思索","害羞脸红","窘迫尴尬","疲惫倦容","委屈含泪","冷峻凶狠","傲娇睥睨"],
+ ch_arc:["隐忍→觉醒→反击","天真→受挫→成熟","高傲→跌落→重塑","冷漠→动摇→守护"],
+ /* 场景/道具/关键帧 */
+ sc_label:["否（纯无字版）","是（标注展示版）"],
+ pr_states:["悬浮态","匣中态","掌中态","平放态","佩戴态"],
+ pr_bg:["纯白","青灰渐变","深黑渐变","项目色调渐变"],
+ pr_ratio:["方形1:1","横版16:9"],
+ pr_status:["待生成","草稿","定稿"],
+ kf_shot:["特写","近景","中近景","中景","中全景","全景","远景"],
+ kf_cam:["平拍","仰拍","俯拍","过肩","顶拍","斜角"],
+ kf_lens:["广角","标准","长焦"],
+ kf_comp:["三分法","对称","框中框","前景虚化遮挡"],
+ kf_light:["轮廓光","逆光","体积光","丁达尔光束","冷白顶光"],
+ /* 资产台账 */
+ as_type:["角色板","场景板-无字版","场景板-标注版","道具图","状态变体","群演服装参考","关键帧首帧"],
+ /* 一致性修复 */
+ fx_type:["1 三视图服装/发型不一致","2 表情格换装","3 场景板建筑朝向矛盾","4 道具多状态形态不一","5 关键帧脸崩/手崩","6 尾帧姿态不接下一镜头","7 残留文字/水印/UI"],
+ fx_decision:["Edit修（面积<10%）","重roll（涉及整体构图）","Edit两次不好→重roll","不返工（下游问题不可见）"],
+ /* 实体状态 */
+ st_type:["外观-换装","外观-受伤","外观-污渍","外观-湿身","外观-变身","外观-发型","持有-获得","持有-失去","持有-损坏","道具-完整","道具-破损","道具-消耗","道具-激活","道具-熄灭","场景-破坏","场景-天气","场景-时段","场景-布置"],
+ st_need:["是","否"],
+ /* 分镜镜头 */
+ sh_shot:["特写","近景","中近景","中景","中全景","全景","远景","航拍","主观视角","上帝视角"],
+ sh_cam:["固定拍摄","手持抖动拍摄","延时拍摄","慢动作拍摄","高速拍摄","微距拍摄","平拍","仰拍","俯拍","顶拍","低角度拍摄","高角度拍摄","斜角拍摄","正反打拍摄","过肩拍摄","跟拍","环绕拍摄","推轨拍摄","甩镜拍摄"],
+ sh_move:["推镜","拉镜","摇镜","移镜","跟拍","环绕","升降","甩镜","希区柯克变焦","定格","固定","穿梭","子弹时间"],
+ sh_act:["指尖摩挲","攥拳蓄力","侧身倚靠","弓步前倾","垂眸敛目","牙关紧咬","脚步踉跄","身形顿住","抬手抚额","旋身转身","缓步逼近","后退撤步","弯腰俯身","耸肩摊手","抱臂环胸","指尖颤抖","喉结滚动","鼻翼翕动","挥剑劈砍","长剑突刺","横斩横扫","振刀格挡","翻滚闪避","后跳撤步","肘击反击","掌心能量汇聚","护盾撑起","法阵成型"],
+ sh_emo:["紧张","压迫","震撼","屈辱压怒","倔强","挑衅","对峙","庄严","神秘","悲伤","温暖","疑惑","冷峻","决绝"],
+ sh_sec:["1","2","3","4"],
+ sh_say:["台词","内心独白","旁白","无"],
+ sh_trans:["无（动作连续）","叠化0.4s","闪白0.2s","黑场0.5s","匹配转场"],
+ sh_type:["空镜/氛围","角色静态对话","角色走动/走位","打斗/高速动作","特效爆发","微距/物件特写","情绪特写","首尾帧双锁"],
+ /* 视频提示词 */
+ vp_extra:["人物稳定，动作幅度小，表情细腻，镜头固定或轻微推近","步伐自然，身体重心稳定，跟拍平滑，无肢体扭曲","动作连贯有力，速度感强，残影拖尾，镜头稳定跟随，无拖影糊化","光效层次丰富，不过曝","微距质感，细节清晰，浅景深，主体居中","面部细节丰富，眼神有情绪层次，皮肤质感自然，无面部变形","从起始姿态自然过渡到结束姿态，中间动作连贯","无人物，纯环境，缓慢推镜，氛围感强"],
+ vp_lip:["无口型要求","嘴部闭合，无开口动作（独白）","角色开口说话，口型自然（路线B）","S2V音频驱动（路线A，不写台词内容）"],
+ /* 镜头清单 */
+ sl_first:["关键帧图","上一镜头尾帧","尾帧Edit修正版","场景板裁切帧"],
+ sl_lock:["否","是"],
+ sl_lip:["无","S2V","后期对口"],
+ sl_status:["待生成","草稿中","草稿过","定稿中","质检中","定稿","定稿(带瑕疵)","重roll中","兜底中","废"],
+ sl_draft:["过","不过","—"],
+ sl_fallback:["否","即梦2.5","豆包2.0Mini","可灵"],
+ /* 连续性审表 */
+ ct_kind:["动作连续同机位","动作连续换机位","转场切"],
+ ct_src:["上一尾帧","尾帧Edit改机位","关键帧图","场景板裁切"],
+ ct_yes:["是","否","n/a"],
+ ct_verdict:["过","不过"],
+ ct_fix:["重roll下镜头(首帧=Edit尾帧)","改转场类型掩盖","拆镜头","在线兜底","无需处理"],
+ /* VLM质检 */
+ vl_dim:["1画质","2内容","3角色","4艺术","5物理","6衔接"],
+ vl_verdict:["过","不过"],
+ vl_rewrite:["首帧/参考图走Edit","提示词描述改写","加steps","拆镜头","换CFG","无需改写"],
+ /* 旁白清单 */
+ nw_type:["台词","内心独白","旁白"],
+ nw_sec:["1","2","3","4"],
+ nw_lip:["无口型","路线A:S2V","路线B:对口"],
+ /* BGM清单 */
+ bgm_emo:["恢弘拉高","紧张压迫","悲情抒情","轻快日常","打斗高燃","静默"],
+ bgm_struct:["8秒铺垫 → 4秒拉高 → 2秒骤停","4秒铺垫 → 4秒推进 → 2秒留悬念","全程铺垫 → 尾2秒淡出"],
+ bgm_trans:["叠化进/叠化出","闪白进","黑场收","骤停留悬念","淡出"],
+ bgm_reuse:["否（新生成）","是（复用上集）"],
+ sfx_kind:["环境","动作"],
+ sfx_src:["AI直出保留-6dB","平台音效库","自制","已授权素材"],
+ /* 音色台账 */
+ vc_src:["豆包配音","剪映文本朗读","魔音工坊类","真人配音"],
+ vc_emo:["怒","悲","喜","平静"],
+ vc_st:["候选","在用","停用"],
+ /* 音画同步 */
+ sy_kind:["对白","独白","旁白","BGM","音效点","静默"],
+ sy_lip:["开口匹配","闭嘴正确","n/a"],
+ sy_level:["台词-3dB","独白-5dB+混响","BGM-18dB→-12dB","AI直出-6dB","音效轨"],
+ sy_verdict:["过","不过"],
+ sy_fix:["无需处理","裁换镜头","独白覆盖+微缩放遮口型","回GO3重roll","回GO4补配","剪辑内微调","loudnorm归一"],
+ /* 超分抽检 */
+ up_kind:["特写","打斗","远景"],
+ up_interp:["RIFE","剪映智能补帧"],
+ up_ghost:["无","有鬼影","有果冻"],
+ up_scale:["1.5x+降噪","2x+降噪","1.25x+降噪","不超分（例外）"],
+ up_face:["开","关"],
+ up_artifact:["无","油画感","振铃","细节糊","塑料脸"],
+ up_verdict:["过","降档重跑","不超分例外"],
+ /* 发布 */
+ pub_slot:["12:00","18:00","21:00"],
+ pub_platform:["抖音","快手","视频号","B站","小红书"],
+ /* 复盘归因 */
+ rv_signal:["前3秒流失高","中段对话流失高","点赞高转粉低","完播高播放低","连续3集下滑"],
+ rv_cause:["钩子弱","节奏拖","集尾悬念不足/合集引导缺失","标题封面点击率问题","题材/对标问题"],
+ rv_action:["开场前置高潮帧/换悬念台词","景别切换加密+台词再拆短","加预告字卡+评论区置顶钩子","换标题句式+封面换高潮帧","回GO0复核题材与对标"],
+ /* 季总结 */
+ ss_trend:["升","平","降"],
+ ss_reuse:["直接复用","换装出新板","状态复位后复用","跨季延续","美术体系不变则继承"]
+};
+const LINKED=["pj_style","fb_style","fb_tone","ch_cloth","ch_shoe","ch_hair","pr_mat","pr_glow","sc_env","sc_vis","fx_words","sfx_words","bgm_style","bgm_inst","ti_pattern","cover_style","pj_tags"];
+
+/* ---------- 阶段分组与门禁 ---------- */
+const STAGES=[
+ {id:0,name:"GO0 立项与环境",color:"var(--s0)",gates:[
+   "立项卡无空位、合规自查五项全勾","Wan2.2 两条验收视频在档","环境验收记录含产能换算已填",
+   "Qwen 测试图与Edit修复记录在档","口型路线已写死（全剧不改）","画幅三处一致（立项卡=分镜=生成参数）",
+   "配额台账已建表","拦截改写记录/问题记录两文件已建","单集成本与排期表已按实测耗时校准","参考素材无侵权图入池"]},
+ {id:1,name:"GO1 故事脚本",color:"var(--s1)",gates:[
+   "分镜自检10条全过","时长数学：区间加总=10s、镜头5–6","台词字数逐镜头合规","独白全部带无口型标注",
+   "文件头编号约定与风格句已写","实体状态表在档且状态词已回写分镜","旁白清单自查全勾","BGM清单自查全勾",
+   "道具初清单在档","人物设定表与描述段在档（首集）","上集复盘调整项已写进本集备注"]},
+ {id:2,name:"GO2 图片资产",color:"var(--s2)",gates:[
+   "统一风格句/色调句已做双图同源实测","角色板三视图同一角色、12表情无换装","场景板九格同一空间逻辑",
+   "道具多状态形态材质一致","状态变体与基体除状态外像素级一致","全部资产 _final 且在台账",
+   "编号连续无跳号","分镜文件头编号已回填","修复链全记录、无台账外版本图"]},
+ {id:3,name:"GO3 视频生成",color:"var(--s3)",gates:[
+   "镜头清单表无在制状态残留","seed/耗时逐镜头已回填","连续性一审覆盖全部相邻对",
+   "连续性二审全过或处理闭环","VLM六维记录齐全（均分≥4且无单维≤2）","带瑕疵镜头清单已交剪辑",
+   "片段验收8条全过","尾帧链完整","兜底≤2镜头/集","废片在废片目录未删"]},
+ {id:4,name:"GO4 配音配乐",color:"var(--s4)",gates:[
+   "音频文件数=旁白清单表行数","路线A单镜头mp3时长=镜头秒数","角色音色与音色台账一致无串音",
+   "独白轨混响区分、无口型镜头未配成对白","BGM情绪段覆盖全集无空窗","音效点齐（清单逐条有文件）",
+   "授权存证齐","命名全部规范可按名拖轨"]},
+ {id:5,name:"GO5 剪辑合成",color:"var(--s5)",gates:[
+   "八轨规划正确、V3字幕轨为空","音画同步核对表逐镜头全过","成片响度-14 LUFS实测达标",
+   "独白镜头嘴部全程闭合","音效点误差≤2帧","兜底镜头色差已套统一预设","双版本导出命名规范","工程文件已纳入备份"]},
+ {id:6,name:"GO6 超分补帧",color:"var(--s6)",gates:[
+   "先补帧后超分顺序正确","全集片段30fps统一（ffprobe核）","抽检3段无伪影",
+   "人脸增强：特写开/远景关","例外镜头已记录","输出命名规范、原片未动","剪辑链接已替换、发布版重导"]},
+ {id:7,name:"GO7 字幕与发布",color:"var(--s7)",gates:[
+   "字体全在白名单、授权截图在档","字幕无错别字、专名统一","独白句全带（内心）前缀",
+   "竖剧避底部20%遮挡区","无AI残留字幕水印","发布物料齐（标题3/封面3/标签5-8/简介）",
+   "合规自查五条全勾含AI生成声明","复盘表48h行已填","归因调整项已回灌GO1","备份完成含台账/seed/工程"]}
+];
+/* ==================================================================
+   页签定义（29个，覆盖 GO0–GO7 + 季总结）
+   scope: glob=全剧唯一 / ep=分集
+   rowMode: 表单→清单行，可增删改排序
+   ================================================================== */
+/* 字段作用域：出现在 glob 页签的字段 = 全剧唯一；只在分集页签出现的 = 分集独立。
+   共享字段（fb_style/fb_tone/pj_tags 等）自动归全剧，保证「一处定稿处处同源」。 */
+let _GK=null;
+function globalKeys(){
+  if(_GK)return _GK;
+  _GK=new Set();
+  SECTIONS.forEach(s=>{if(s.scope==="glob")s.fields.forEach(f=>_GK.add(f.k))});
+  return _GK;
+}
+const isGlob=k=>globalKeys().has(k);
+const g=k=>V(k)||"【　】";
+const ml=(k,sep)=>{const a=V(k);return a&&a.length?a.join(sep||"、"):"【　】"};
+const rml=(v,sep)=>v&&v.length?v.join(sep||"、"):"【　】";
+const rv=(v)=>v||"【　】";
+const LIMIT={2:6,3:9,4:12,1:3}, LIMIT_MONO={2:8,3:12,4:16,1:4};
+function wordLimit(type,sec){const n=parseInt(sec||"0",10);
+  if(type==="内心独白")return LIMIT_MONO[n]||12;
+  if(type==="旁白")return 20;
+  return LIMIT[n]||9;}
+
+const SECTIONS=[
+/* ================= GO0 ================= */
+{id:"A",stage:0,scope:"glob",name:"立项卡",doc:"0.项目立项与环境搭建\\立项卡范本.md",
+ tip:"全剧规格锁定源。画幅/口型/风格三项写死后全剧不改；此处填的值会自动同步到顶部规格条与各页签。",
+ fields:[
+ {k:"pj_name",label:"剧名",type:"input",req:1,ph:"如：剑醒"},
+ {k:"pj_logline",label:"一句话 logline（建议≤50字）",type:"input",full:1,req:1,max:70,ph:"谁+想要什么+最大阻碍（喜剧/反转再加反讽钩子），一句话"},
+ {k:"pj_tags",label:"题材标签",type:"multi",linked:1},
+ {k:"pj_route",label:"路线",type:"sel",req:1},
+ {k:"pj_style",label:"美术风格",type:"sel",linked:1,req:1},
+ {k:"pj_ratio",label:"画幅（全剧锁定）",type:"sel",req:1,lock:"ratio"},
+ {k:"pj_dur",label:"单集成片时长",type:"sel"},
+ {k:"pj_eps",label:"首季集数",type:"input",def:"8"},
+ {k:"pj_cadence",label:"更新节奏",type:"sel"},
+ {k:"pj_platforms",label:"目标平台",type:"multi"},
+ {k:"pj_video",label:"视频主力模型",type:"sel",req:1},
+ {k:"pj_img",label:"图片入口",type:"sel",req:1},
+ {k:"pj_lip",label:"口型路线（锁死）",type:"sel",req:1,lock:"lip"},
+ {k:"pj_deploy",label:"Wan2.2 部署路线",type:"sel"},
+ {k:"pj_upscale",label:"超分主力工具",type:"sel"},
+ {k:"pj_order",label:"GO5–GO6 顺序",type:"sel"},
+ {k:"pj_accel",label:"加速档",type:"multi"},
+ {k:"pj_voice",label:"配音方案",type:"sel"},
+ {k:"pj_music",label:"音乐方案",type:"sel"},
+ {k:"pj_gpu",label:"显卡/显存",type:"input",ph:"如：RTX4090 24GB"},
+ {k:"pj_shotmin",label:"单镜头720P定稿耗时(min)",type:"input",ph:"取环境验收记录第三节"},
+ {k:"pj_risk",label:"已预判风险",type:"multi"},
+ {k:"pj_license",label:"原著授权存证位置",type:"input",full:1,ph:"原创写「原创」；改编写授权文件路径"}],
+ checks(){const c=[];
+   c.push(V("pj_name")?ok("剧名已填"):er("剧名未填——所有产物命名都依赖它"));
+   const ll=V("pj_logline")||"";
+   c.push(!ll?wa("logline 未填"):ll.length<=50?ok("logline "+ll.length+"/50 字"):ll.length<=70?wa("logline "+ll.length+" 字偏长（建议≤50，尽量压成一句话）"):er("logline 超 70 字，应是一句话电梯陈述，需精简"));
+   c.push(V("pj_ratio")?ok("画幅已锁："+V("pj_ratio")):er("画幅未锁——分镜/生成参数无法对齐"));
+   c.push(V("pj_lip")?ok("口型路线已锁："+V("pj_lip")):er("口型路线未锁——GO3/GO4 无法排流程"));
+   c.push(V("pj_license")?ok("授权存证已登记"):wa("授权存证位置未填（合规自查第1项）"));
+   c.push(V("pj_shotmin")?ok("单镜头耗时已记录，可排产能"):wa("单镜头耗时未填 → 无法校准排期表"));
+   return c},
+ build(){return `# 立项卡 · ${g("pj_name")}
+
+## 一、基本信息
+- 剧名：${g("pj_name")}
+- logline：${g("pj_logline")}
+- 题材：${D.meta.genre?GENRES[D.meta.genre].name:"【　】"} / ${D.meta.sub||"【　】"}
+- 标签：${ml("pj_tags")}
+- 路线：${g("pj_route")}
+- 美术风格：${g("pj_style")}
+
+## 二、规格锁定（全剧不改）
+- 画幅：${g("pj_ratio")}
+- 单集时长：${g("pj_dur")}
+- 首季集数：${g("pj_eps")}
+- 更新节奏：${g("pj_cadence")}
+- 目标平台：${ml("pj_platforms")}
+
+## 三、产能与环境
+- 视频主力：${g("pj_video")}｜部署路线：${g("pj_deploy")}
+- 图片入口：${g("pj_img")}
+- 口型路线：${g("pj_lip")}（独白一律普通I2V+画外音）
+- 显卡/显存：${g("pj_gpu")}｜单镜头720P耗时：${g("pj_shotmin")} min
+- 加速档：${ml("pj_accel")}
+- 超分工具：${g("pj_upscale")}｜GO5–GO6顺序：${g("pj_order")}
+- 配音：${g("pj_voice")}｜音乐：${g("pj_music")}
+
+## 四、合规自查
+- [${V("pj_license")?"x":" "}] 原著为自有/已授权/原创（存证：${g("pj_license")}）
+- [ ] 无涉政、无宣扬封建迷信
+- [ ] 校园/情感题材尺度点到为止
+- [ ] 暴力情节已规划镜头语言替代
+- [ ] AI阶段不直出字幕，后期自加可商用字体
+
+## 五、已预判风险
+${(V("pj_risk")||[]).map(x=>"- "+x).join("\n")||"- 【　】"}`}},
+
+{id:"B",stage:0,scope:"glob",name:"环境验收记录",doc:"…\\2.生成环境搭建\\环境验收记录范本.md",rowMode:1,
+ tip:"每次验收追加一行。第三行起的耗时数据用于产能换算：单镜头耗时 × 每集30–40镜头 = 是否必须过夜批量。",
+ row:{title:"验收记录",head:"| 日期 | 验收项 | 模型 | 分辨率 | 帧数 | steps | CFG | 耗时min | 显存GB | 结论 |",
+   sep:"|---|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.ev_item)} · ${rv(v.ev_model)} · ${rv(v.ev_pass)}`,
+   line:v=>`| ${rv(v.ev_date)} | ${rv(v.ev_item)} | ${rv(v.ev_model)} | ${rv(v.ev_size)} | ${rv(v.ev_frames)} | ${rv(v.ev_steps)} | ${rv(v.ev_cfg)} | ${rv(v.ev_min)} | ${rv(v.ev_vram)} | ${rv(v.ev_pass)} |`},
+ fields:[
+ {k:"ev_date",label:"日期",type:"input",ph:"YYYY-MM-DD"},
+ {k:"ev_item",label:"验收项",type:"sel",req:1},
+ {k:"ev_model",label:"模型",type:"sel",req:1},
+ {k:"ev_size",label:"分辨率",type:"sel"},
+ {k:"ev_frames",label:"帧数",type:"input",def:"120"},
+ {k:"ev_steps",label:"steps",type:"input",def:"40"},
+ {k:"ev_cfg",label:"CFG",type:"input",def:"5.0"},
+ {k:"ev_min",label:"耗时(min)",type:"input",req:1},
+ {k:"ev_vram",label:"显存峰值(GB)",type:"input"},
+ {k:"ev_pass",label:"结论",type:"sel",req:1},
+ {k:"ev_sched",label:"产能结论",type:"sel",full:1}],
+ checks(){const c=[];const rows=getRows("B");
+   const v1=rows.some(r=>(r.ev_item||"").indexOf("验收1")===0&&r.ev_pass==="过");
+   const v2=rows.some(r=>(r.ev_item||"").indexOf("验收2")===0&&r.ev_pass==="过");
+   c.push(v1?ok("验收1（官方示例）已过"):er("验收1未过——环境未就绪"));
+   c.push(v2?ok("验收2（首帧跟随）已过"):er("验收2未过——首帧链路有问题"));
+   const mins=rows.map(r=>parseFloat(r.ev_min)).filter(n=>n>0);
+   if(mins.length){const avg=(mins.reduce((a,b)=>a+b,0)/mins.length);
+     c.push(ok("平均单条 "+avg.toFixed(1)+" min → 每集35镜头约 "+(avg*35/60).toFixed(1)+" h"+(avg*35/60>5?"（建议过夜批量）":"（当天可出）")));}
+   else c.push(wa("尚无耗时数据，无法换算产能"));
+   return c}},
+
+{id:"C",stage:0,scope:"glob",name:"成本与排期",doc:"0.项目立项与环境搭建\\单集成本与排期表范本.md",rowMode:1,
+ tip:"每集一行核销实际工时与成本；延误原因累计3次同因 → 触发升级线（加硬件/买断工具），不情绪化消费。",
+ row:{title:"分集核销",head:"| 集 | 阶段 | 计划h | 实际h | 成本项 | 金额 | 延误天 | 延误原因 |",
+   sep:"|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.cs_ep)} ${rv(v.cs_stage)} 实际${rv(v.cs_real)}h`,
+   line:v=>`| ${rv(v.cs_ep)} | ${rv(v.cs_stage)} | ${rv(v.cs_plan)} | ${rv(v.cs_real)} | ${rv(v.cs_cost)} | ${rv(v.cs_money)} | ${rv(v.cs_delayn)} | ${rv(v.cs_delay)} |`},
+ fields:[
+ {k:"cs_ep",label:"集",type:"input",def:"E01"},
+ {k:"cs_stage",label:"阶段",type:"sel",req:1},
+ {k:"cs_plan",label:"计划工时(h)",type:"input"},
+ {k:"cs_real",label:"实际工时(h)",type:"input",req:1},
+ {k:"cs_cost",label:"成本项",type:"sel"},
+ {k:"cs_money",label:"金额(元)",type:"input",def:"0"},
+ {k:"cs_delayn",label:"延误天数",type:"input",def:"0"},
+ {k:"cs_delay",label:"延误原因",type:"sel"}],
+ checks(){const c=[];const rows=getRows("C");
+   if(!rows.length)return[wa("尚无核销记录")];
+   const plan=rows.reduce((a,r)=>a+(parseFloat(r.cs_plan)||0),0);
+   const real=rows.reduce((a,r)=>a+(parseFloat(r.cs_real)||0),0);
+   const money=rows.reduce((a,r)=>a+(parseFloat(r.cs_money)||0),0);
+   c.push(ok("累计实际 "+real.toFixed(1)+"h｜成本 "+money.toFixed(0)+"元"));
+   if(plan>0){const over=(real-plan)/plan;
+     c.push(over>0.2?er("超排期 "+(over*100).toFixed(0)+"%（>20%）→ 触发升级线：优先升级硬件/买断工具"):ok("工时在排期内（偏差 "+(over*100).toFixed(0)+"%）"));}
+   const cnt={};rows.forEach(r=>{if(r.cs_delay&&r.cs_delay!=="无延误")cnt[r.cs_delay]=(cnt[r.cs_delay]||0)+1});
+   Object.keys(cnt).forEach(k=>{if(cnt[k]>=3)c.push(wa("「"+k+"」已发生 "+cnt[k]+" 次 → 回填对应GO失败处理列"))});
+   return c}},
+
+{id:"D",stage:0,scope:"glob",name:"在线配额台账",doc:"…\\2.生成环境搭建\\在线平台与配额策略.md",rowMode:1,
+ tip:"兜底额度只留给搞不定的镜头。单集兜底≤2镜头是硬上限，超限说明本地流程有问题，回GO3排查而非加钱。",
+ row:{title:"配额记录",head:"| 日期 | 账号 | 平台 | 每日免费条数 | 今日已用 | 用途（集/镜头） |",
+   sep:"|---|---|---|---|---|---|",
+   label:v=>`${rv(v.qt_date)} ${rv(v.qt_platform)} ${rv(v.qt_used)}/${rv(v.qt_quota)}`,
+   line:v=>`| ${rv(v.qt_date)} | ${rv(v.qt_acct)} | ${rv(v.qt_platform)} | ${rv(v.qt_quota)} | ${rv(v.qt_used)} | ${rv(v.qt_use)} |`},
+ fields:[
+ {k:"qt_date",label:"日期",type:"input"},
+ {k:"qt_acct",label:"账号标识",type:"input",ph:"本人知情同意注册号，仅自用"},
+ {k:"qt_platform",label:"平台",type:"sel",req:1},
+ {k:"qt_quota",label:"每日免费条数",type:"input",def:"3"},
+ {k:"qt_used",label:"今日已用",type:"input",def:"0",req:1},
+ {k:"qt_use",label:"用途（集/镜头号）",type:"input",full:1,ph:"如：E01_V03_L02 兜底"}],
+ checks(){const c=[];const rows=getRows("D");
+   if(!rows.length)return[wa("配额台账未建首行")];
+   c.push(ok("已登记 "+rows.length+" 条配额记录"));
+   const over=rows.filter(r=>(parseFloat(r.qt_used)||0)>(parseFloat(r.qt_quota)||0));
+   c.push(over.length?er(over.length+" 条记录已用超出额度"):ok("无超额使用"));
+   const byEp={};rows.forEach(r=>{const m=(r.qt_use||"").match(/E\d+/);if(m)byEp[m[0]]=(byEp[m[0]]||0)+1});
+   Object.keys(byEp).forEach(e=>{if(byEp[e]>2)c.push(er(e+" 兜底 "+byEp[e]+" 镜头 >2 上限 → 回GO3排查本地流程"))});
+   return c}},
+
+{id:"E",stage:0,scope:"glob",name:"拦截改写记录",doc:"…\\2.生成环境搭建\\拦截改写记录范本.md",rowMode:1,
+ tip:"六类拦截 × 三级梯度，一次只改一级不跳级。成功的改写对回填指南示例列，全项目共享。",
+ row:{title:"拦截记录",head:"| 日期 | 平台 | 镜头/资产 | 拦截类 | 级别 | 原词 | 改写后 | 结果 |",
+   sep:"|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.bl_class)} ${rv(v.bl_level)} → ${rv(v.bl_result)}`,
+   line:v=>`| ${rv(v.bl_date)} | ${rv(v.bl_platform)} | ${rv(v.bl_shot)} | ${rv(v.bl_class)} | ${rv(v.bl_level)} | ${rv(v.bl_from)} | ${rv(v.bl_to)} | ${rv(v.bl_result)} |`},
+ fields:[
+ {k:"bl_date",label:"日期",type:"input"},
+ {k:"bl_platform",label:"平台/入口",type:"sel",src:"qt_platform",req:1},
+ {k:"bl_shot",label:"镜头或资产编号",type:"input",ph:"E01_V03_L02"},
+ {k:"bl_class",label:"拦截类",type:"sel",req:1},
+ {k:"bl_level",label:"改写级别",type:"sel",req:1},
+ {k:"bl_result",label:"结果",type:"sel",req:1},
+ {k:"bl_from",label:"原提示词摘录",type:"input",full:1},
+ {k:"bl_to",label:"改写后摘录",type:"input",full:1,req:1}],
+ checks(){const c=[];const rows=getRows("E");
+   if(!rows.length)return[ok("暂无拦截记录（预防性写法生效）")];
+   c.push(ok("已记录 "+rows.length+" 次改写尝试"));
+   const byShot={};rows.forEach(r=>{const k=r.bl_shot||"?";(byShot[k]=byShot[k]||[]).push(r.bl_level)});
+   Object.keys(byShot).forEach(k=>{const lv=byShot[k];
+     if(lv.indexOf("L3")>=0&&lv.indexOf("L1")<0)c.push(er(k+" 直接从L3起改 → 违反不跳级纪律"));
+     if(lv.filter(x=>x==="L3").length&&rows.filter(r=>r.bl_shot===k&&r.bl_result==="过").length===0)
+       c.push(wa(k+" 三级全不过 → 该镜头须走替代叙事并在分镜标「替代版」"));});
+   const win=rows.filter(r=>r.bl_result==="过");
+   c.push(win.length?ok(win.length+" 对成功改写可回填指南示例列"):wa("尚无成功改写对"));
+   return c}},
+
+/* ================= GO1 ================= */
+{id:"F",stage:1,scope:"ep",name:"叙事结构与钩子",doc:"1.故事脚本\\2.故事剧本\\短剧叙事结构与钩子库.md",
+ tip:"写剧本前先定结构。同结构模板连续用3集会让观众预判节奏而流失——工具会对照上一集给出提醒。",
+ fields:[
+ {k:"ns_struct",label:"本集结构模板",type:"sel",req:1},
+ {k:"ns_hook",label:"开场钩子类型（前3秒）",type:"sel",req:1},
+ {k:"ns_tail",label:"尾悬念类型（最后5秒）",type:"sel",req:1},
+ {k:"ns_curve",label:"情绪曲线四拍",type:"sel",full:1},
+ {k:"ns_hookpic",label:"钩子画面（可拍的一句话）",type:"input",full:1,req:1,ph:"必须是「已经发生的事」，不是铺垫"},
+ {k:"ns_tailpic",label:"尾悬念画面/半句台词",type:"input",full:1,req:1},
+ {k:"ns_line",label:"本集记忆点台词句式",type:"sel"},
+ {k:"ns_memo",label:"记忆点台词原文",type:"input",full:1,max:20,ph:"可被观众复述的一句，≤20字"},
+ {k:"ns_decision",label:"主角本集的决策或代价",type:"input",full:1,req:1,ph:"主角不能只被动挨打"},
+ {k:"ns_pressure",label:"对手本集的有效施压",type:"input",full:1},
+ {k:"ns_scenes",label:"本集场景数",type:"input",def:"6"},
+ {k:"ns_turn",label:"情绪转折间隔(秒)",type:"input",def:"18"},
+ {k:"ns_adjust",label:"上集复盘回灌的调整项",type:"area",full:1,ph:"从复盘归因页签取；第2集起必填"}],
+ checks(){const c=[];
+   const prev=prevEpData();
+   if(prev&&prev.ns_struct&&prev.ns_struct===V("ns_struct"))c.push(wa("与上一集同结构模板（"+V("ns_struct")+"）→ 建议换模板防观众预判"));
+   else if(V("ns_struct"))c.push(ok("结构模板与上集不同，节奏有变化"));
+   const n=parseInt(V("ns_scenes")||"0",10);
+   c.push(n>=6&&n<=7?ok("场景数 "+n+" 在 6–7 区间"):er("场景数 "+n+" 不在 6–7：少于6剧情量不足，多于7每场景太短"));
+   const t=parseInt(V("ns_turn")||"0",10);
+   c.push(t>=12&&t<=20?ok("转折间隔 "+t+"s 合规"):wa("转折间隔 "+t+"s 偏离 15–20s 基准"));
+   const memo=V("ns_memo")||"";
+   if(memo)c.push(memo.length<=20?ok("记忆点台词 "+memo.length+"/20 字"):er("记忆点台词超字 "+memo.length+"/20"));
+   c.push(V("ns_decision")?ok("主角有主动决策/代价"):er("主角本集无决策或代价 → 剧情不推进"));
+   c.push(V("ns_hookpic")?ok("钩子已写成可拍画面"):er("钩子画面未填"));
+   if(D.meta.ep!=="E01")c.push(V("ns_adjust")?ok("上集复盘调整项已回灌"):wa("上集复盘调整项未填（回灌闭环断点）"));
+   return c},
+ build(){return `## 本集叙事设计 · ${D.meta.ep}
+- 结构模板：${g("ns_struct")}
+- 情绪曲线：${g("ns_curve")}
+- 开场钩子：${g("ns_hook")} → ${g("ns_hookpic")}
+- 尾悬念：${g("ns_tail")} → ${g("ns_tailpic")}
+- 记忆点句式：${g("ns_line")}
+- 记忆点台词：${g("ns_memo")}
+- 主角决策/代价：${g("ns_decision")}
+- 对手有效施压：${g("ns_pressure")}
+- 场景数：${g("ns_scenes")}｜情绪转折间隔：${g("ns_turn")}s
+- 上集复盘回灌：${g("ns_adjust")}`}},
+
+{id:"G",stage:1,scope:"ep",name:"剧本场景块",doc:"1.故事脚本\\2.故事剧本\\剧本格式范本.md",rowMode:1,
+ tip:"每场景 ≤4 beat、台词单句 ≤20 字、动作行必须可拍。场景末尾必写转场，保证分镜与剪辑转场一致。",
+ row:{title:"场景清单",head:"场景块（按顺序）",sep:"",
+   label:v=>`场景${rv(v.sp_no)} ${rv(v.sp_place)} ${rv(v.sp_time)}/${rv(v.sp_inout)}`,
+   line:v=>`【场景${rv(v.sp_no)}】【${rv(v.sp_place)}】【${rv(v.sp_time)}】【${rv(v.sp_inout)}】
+△ ${rv(v.sp_shot)}：${rv(v.sp_pic)}
+△ 动作：${rv(v.sp_act)}
+${rv(v.sp_who)}（${rv(v.sp_emo)}）：${rv(v.sp_line)}${v.sp_mono?`\n${rv(v.sp_who)}内心独白：${v.sp_mono}`:""}${v.sp_vo?`\n画外音/旁白：${v.sp_vo}`:""}
+△ 转场：${rv(v.sp_trans)}接下一场景`},
+ fields:[
+ {k:"sp_no",label:"场景号",type:"input",def:"1",req:1},
+ {k:"sp_place",label:"地点",type:"input",req:1},
+ {k:"sp_time",label:"时段",type:"sel"},
+ {k:"sp_inout",label:"内/外",type:"sel"},
+ {k:"sp_shot",label:"景别提示",type:"sel",src:"sh_shot"},
+ {k:"sp_emo",label:"情绪标注",type:"sel"},
+ {k:"sp_pic",label:"画面内容一句话",type:"input",full:1,req:1},
+ {k:"sp_act",label:"动作行（具象动作+微动作+表情）",type:"input",full:1,req:1,ph:"禁「很生气/走过来」，写「攥拳至指节发白」"},
+ {k:"sp_who",label:"说话角色",type:"input"},
+ {k:"sp_line",label:"台词原文",type:"input",max:20,ph:"单句≤20字"},
+ {k:"sp_mono",label:"内心独白（第一人称）",type:"input",full:1},
+ {k:"sp_vo",label:"旁白（≤20字）",type:"input",full:1,max:20},
+ {k:"sp_trans",label:"转场提示",type:"sel",req:1}],
+ checks(){const c=[];const rows=getRows("G");
+   c.push(rows.length>=6&&rows.length<=7?ok("场景数 "+rows.length+" 在 6–7"):wa("当前 "+rows.length+" 场景，目标 6–7"));
+   const bad=rows.filter(r=>(r.sp_line||"").length>20);
+   c.push(bad.length?er(bad.length+" 条台词超20字（场景"+bad.map(r=>r.sp_no).join("/")+"）"):ok("台词全部 ≤20 字"));
+   const vague=rows.filter(r=>/很生气|走过来|心情复杂|很难过|非常/.test(r.sp_act||""));
+   c.push(vague.length?er("场景"+vague.map(r=>r.sp_no).join("/")+" 动作行含笼统词，不可拍"):ok("动作行全部具象可拍"));
+   const noTr=rows.filter(r=>!r.sp_trans);
+   c.push(noTr.length?er(noTr.length+" 个场景缺转场提示"):ok("每场景都有转场提示"));
+   const mono3=rows.filter(r=>r.sp_mono&&/^(他|她|它|他们)/.test(r.sp_mono.trim()));
+   c.push(mono3.length?er("独白疑似第三人称（场景"+mono3.map(r=>r.sp_no).join("/")+"）→ 必须第一人称"):ok("独白人称正确"));
+   return c}},
+
+{id:"H",stage:1,scope:"glob",name:"角色设定段",doc:"1.故事脚本\\3.确定人物\\ + 2.AI图片生成\\2.人物形象生成\\",rowMode:1,
+ tip:"一个角色一条。多阶段造型拆多条（阶段名不同）。表情格 17 选 12，按性格映射选，不随机乱选。",
+ row:{title:"角色清单",head:"角色设定段（每角色每阶段一条）",sep:"",
+   label:v=>`${rv(v.ch_code)} · ${rv(v.ch_stage)} · 表情${(v.ch_expr||[]).length}/12`,
+   line:v=>`### ${rv(v.ch_code)}（${rv(v.ch_stage)}）
+人物设定：${rv(v.ch_gender)}，${rv(v.ch_age)}岁，身高${rv(v.ch_height)}cm，${rv(v.ch_body)}；${rv(v.ch_face)}、${rv(v.ch_brow)}、${rv(v.ch_eye)}、气质${rv(v.ch_temper)}；${rv(v.ch_hair)}；服装为${rml(v.ch_cloth)}；${rv(v.ch_shoe)}；标志性特征：${rml(v.ch_feat)}
+右上12张表情：${(v.ch_expr||[]).join("，")||"【17选12】"}
+右下细节格：${rml(v.ch_detail)}
+成长弧光：${rv(v.ch_arc)}｜核心动机：${rv(v.ch_motive)}｜致命缺陷：${rv(v.ch_flaw)}
+存档命名：角色板_${rv(v.ch_code)}_${rv(v.ch_stage)}_v1.png → _final.png`},
+ fields:[
+ {k:"ch_code",label:"角色代号（全剧统一）",type:"input",req:1,ph:"如：主角A"},
+ {k:"ch_stage",label:"阶段名",type:"input",def:"初期",req:1},
+ {k:"ch_gender",label:"性别",type:"sel"},
+ {k:"ch_age",label:"年龄",type:"input",def:"18"},
+ {k:"ch_height",label:"身高cm",type:"input",def:"165"},
+ {k:"ch_body",label:"体型",type:"sel"},
+ {k:"ch_face",label:"脸型",type:"sel"},
+ {k:"ch_brow",label:"眉",type:"sel"},
+ {k:"ch_eye",label:"眼",type:"sel"},
+ {k:"ch_temper",label:"气质",type:"sel"},
+ {k:"ch_hair",label:"发型发色",type:"sel",linked:1},
+ {k:"ch_cloth",label:"服装款式颜色材质工艺",type:"multi",linked:1},
+ {k:"ch_shoe",label:"鞋履",type:"sel",linked:1},
+ {k:"ch_feat",label:"标志性特征/习惯动作",type:"multi",ph:"如：颈间银链从不摘下"},
+ {k:"ch_detail",label:"右下细节格（4-6项）",type:"multi",ph:"领口/腰带/袖口/鞋履/头饰/佩件"},
+ {k:"ch_arc",label:"成长弧光",type:"sel"},
+ {k:"ch_motive",label:"核心动机（一句话）",type:"input",full:1},
+ {k:"ch_flaw",label:"致命缺陷（一句话）",type:"input",full:1},
+ {k:"ch_expr",label:"表情格（17选12）",type:"check",want:12}],
+ checks(){const c=[];const rows=getRows("H");const cur=V("ch_expr")||[];
+   c.push(cur.length===12?ok("当前角色表情 12/12"):er("当前角色表情 "+cur.length+"/12 —— 必须正好12格"));
+   const bad=rows.filter(r=>(r.ch_expr||[]).length!==12);
+   if(bad.length)c.push(er("已落行角色中 "+bad.length+" 个表情数不等于12："+bad.map(r=>r.ch_code).join("/")));
+   const dup={};rows.forEach(r=>{const k=(r.ch_code||"")+"|"+(r.ch_stage||"");dup[k]=(dup[k]||0)+1});
+   const d=Object.keys(dup).filter(k=>dup[k]>1);
+   c.push(d.length?er("重复角色+阶段："+d.join("、")):ok("角色+阶段无重复"));
+   const noFeat=rows.filter(r=>!(r.ch_feat||[]).length);
+   c.push(noFeat.length?wa(noFeat.length+" 个角色未写标志物件/习惯动作（一致性穿帮检查依据）"):ok("标志特征已写"));
+   return c}},
+
+{id:"I",stage:1,scope:"ep",name:"实体状态行",doc:"1.故事脚本\\5.实体状态追踪\\实体状态追踪表范本.md",rowMode:1,
+ tip:"只记可视化状态（心理变化不入表）。每条必须有场景号出处与持续范围；持续范围内镜头必须带状态词、引用变体图编号。",
+ row:{title:"状态清单",head:"| 状态ID | 实体 | 类型 | 起始状态 | 变化事件 | 结束状态 | 持续范围 | 衍生实体名 | 需变体图 |",
+   sep:"|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.st_id)} ${rv(v.st_entity)} → ${rv(v.st_to)}`,
+   line:v=>`| ${rv(v.st_id)} | ${rv(v.st_entity)} | ${rv(v.st_type)} | ${rv(v.st_from)} | ${rv(v.st_event)} | ${rv(v.st_to)} | ${rv(v.st_range)} | ${rv(v.st_deriv)} | ${rv(v.st_need)} |`},
+ fields:[
+ {k:"st_id",label:"状态ID",type:"input",def:"S01",req:1},
+ {k:"st_entity",label:"实体",type:"input",req:1},
+ {k:"st_type",label:"状态类型",type:"sel",req:1},
+ {k:"st_from",label:"起始状态",type:"input"},
+ {k:"st_event",label:"变化事件（场景号）",type:"input",req:1,ph:"如：场景3被击伤左臂"},
+ {k:"st_to",label:"结束状态",type:"input",req:1,ph:"如：左臂缚带+淤青"},
+ {k:"st_range",label:"持续范围",type:"input",req:1,ph:"场景3-本集末 / E03-E05"},
+ {k:"st_deriv",label:"衍生实体名",type:"input",ph:"实体_状态"},
+ {k:"st_need",label:"需变体参考图",type:"sel",req:1}],
+ checks(){const c=[];const rows=getRows("I");
+   if(!rows.length)return[wa("本集无状态变化（确认四类实体已全扫剧本）")];
+   c.push(ok("已登记 "+rows.length+" 条状态变化"));
+   const noEv=rows.filter(r=>!r.st_event),noRg=rows.filter(r=>!r.st_range);
+   c.push(noEv.length?er(noEv.length+" 条缺场景号出处 → 无出处=不成立"):ok("全部有场景号出处"));
+   c.push(noRg.length?er(noRg.length+" 条缺持续范围 → 分镜无法带状态词"):ok("全部有持续范围"));
+   const needV=rows.filter(r=>r.st_need==="是");
+   c.push(needV.length?wa(needV.length+" 条需变体图 → GO2 必须出变体并登记台账"):ok("无需变体图"));
+   const noDeriv=needV.filter(r=>!r.st_deriv);
+   if(noDeriv.length)c.push(er("需变体但未命名衍生实体："+noDeriv.map(r=>r.st_id).join("/")));
+   const ids={};rows.forEach(r=>{ids[r.st_id]=(ids[r.st_id]||0)+1});
+   const d=Object.keys(ids).filter(k=>ids[k]>1);
+   if(d.length)c.push(er("状态ID重复："+d.join("/")));
+   return c}},
+
+{id:"J",stage:1,scope:"ep",name:"分镜镜头行",doc:"1.故事脚本\\4.制作分镜脚本\\分镜脚本范本.md",rowMode:1,
+ tip:"10秒片段 = 5–6镜头。含3秒台词镜头必须配1秒插入镜头。字数上限实时校验：台词2s≤6/3s≤9/4s≤12，独白8/12/16。",
+ row:{title:"镜头清单",head:"10秒片段分镜（每片段5–6镜头，区间加总=10s）",sep:"",
+   label:v=>`${rv(v.sh_v)}L${rv(v.sh_no)} ${rv(v.sh_sec)}s ${rv(v.sh_shot)} ${rv(v.sh_say)}`,
+   line:v=>{const sec=parseInt(v.sh_sec||"0",10);const t=v.sh_text||"";const up=wordLimit(v.sh_say,sec);
+     let say="台词：无";
+     if(t&&v.sh_say!=="无"){
+       say=v.sh_say==="内心独白"?`${rv(v.sh_who)}内心独白：${t}（内心独白无口型，是画外音，嘴部无任何开口动作）`
+         :v.sh_say==="旁白"?`旁白：${t}`:`${rv(v.sh_who)}说："${t}"`;
+       if(t.length>up)say+=`　⚠超字(${t.length}/${up})需拆镜头`;}
+     return `【${rv(v.sh_from)}-${rv(v.sh_to)}秒】：${rv(v.sh_shot)}、${rv(v.sh_cam)}、${rv(v.sh_move)}，画面内容：${rv(v.sh_pic)}；角色动作：${rml(v.sh_act)}；表情：${rv(v.sh_expr)}；情绪：${rv(v.sh_emo)}；${say}；视觉特效：${rml(v.fx_words)}；音效：${rml(v.sfx_words)}。转场：${rv(v.sh_trans)}。`}},
+ fields:[
+ {k:"sh_v",label:"片段号",type:"input",def:"V01",req:1},
+ {k:"sh_no",label:"镜头号",type:"input",def:"01",req:1},
+ {k:"sh_from",label:"起始秒",type:"input",def:"0",req:1},
+ {k:"sh_to",label:"结束秒",type:"input",def:"2",req:1},
+ {k:"sh_sec",label:"镜头秒数",type:"sel",req:1},
+ {k:"sh_type",label:"镜头类型档",type:"sel"},
+ {k:"sh_shot",label:"景别",type:"sel",req:1},
+ {k:"sh_cam",label:"拍摄方式",type:"sel"},
+ {k:"sh_move",label:"运镜（一镜只用一个）",type:"sel"},
+ {k:"sh_pic",label:"画面内容",type:"input",full:1,req:1},
+ {k:"sh_act",label:"角色动作",type:"multi"},
+ {k:"sh_expr",label:"表情",type:"sel",src:"ch_expr"},
+ {k:"sh_emo",label:"情绪",type:"sel"},
+ {k:"sh_say",label:"台词类型",type:"sel",req:1},
+ {k:"sh_who",label:"说话角色",type:"input"},
+ {k:"sh_text",label:"台词/独白原文",type:"input",full:1,limitFn:()=>wordLimit(V("sh_say"),V("sh_sec"))},
+ {k:"sh_state",label:"状态词（实体状态表持续范围内必填）",type:"input",full:1,ph:"如：左臂缚带+淤青"},
+ {k:"fx_words",label:"视觉特效词",type:"multi",linked:1},
+ {k:"sfx_words",label:"音效",type:"multi",linked:1},
+ {k:"sh_trans",label:"转场",type:"sel"}],
+ checks(){const c=[];const rows=getRows("J");
+   const t=V("sh_text")||"",up=wordLimit(V("sh_say"),V("sh_sec"));
+   if(t)c.push(t.length<=up?ok("当前镜头台词 "+t.length+"/"+up+" 字"):er("当前镜头台词超字 "+t.length+"/"+up+" → 拆镜头"));
+   if(V("sh_say")==="内心独白")c.push(ok("独白已自动附「无口型画外音」标注"));
+   const f=parseFloat(V("sh_from")),to=parseFloat(V("sh_to")),s=parseFloat(V("sh_sec"));
+   if(!isNaN(f)&&!isNaN(to)&&!isNaN(s))c.push(Math.abs((to-f)-s)<0.01?ok("区间与秒数一致"):er("区间 "+f+"–"+to+" 与秒数 "+s+" 不一致"));
+   if(!rows.length)return c;
+   const byV={};rows.forEach(r=>{const k=r.sh_v||"?";(byV[k]=byV[k]||[]).push(r)});
+   Object.keys(byV).forEach(v=>{const a=byV[v];
+     const total=a.reduce((x,r)=>x+(parseFloat(r.sh_sec)||0),0);
+     c.push(Math.abs(total-10)<0.01?ok(v+" 总时长 10s ✓"):er(v+" 总时长 "+total+"s ≠ 10s"));
+     c.push(a.length>=5&&a.length<=6?ok(v+" 镜头数 "+a.length+" ✓"):er(v+" 镜头数 "+a.length+" 不在 5–6"));
+     const has3=a.some(r=>r.sh_sec==="3"&&r.sh_say==="台词"),has1=a.some(r=>r.sh_sec==="1");
+     if(has3&&!has1)c.push(er(v+" 有3秒台词镜头但缺1秒插入镜头"));
+     const over=a.filter(r=>(r.sh_text||"").length>wordLimit(r.sh_say,r.sh_sec));
+     if(over.length)c.push(er(v+" 有 "+over.length+" 个镜头台词超字"));});
+   return c}},
+
+{id:"K",stage:1,scope:"ep",name:"分镜文件头",doc:"1.故事脚本\\4.制作分镜脚本\\分镜脚本范本.md",
+ tip:"全集所有片段共用同一套参考图编号。编号必须与资产台账「编号」列一致——这是跨镜头一致性的根。",
+ fields:[
+ {k:"fb_ratio",label:"画幅",type:"sel",req:1},
+ {k:"fb_model",label:"本集生成模型",type:"sel",req:1},
+ {k:"fb_style",label:"统一风格句（全剧共用）",type:"sel",linked:1,full:1,req:1},
+ {k:"fb_tone",label:"统一色调句（全剧共用）",type:"sel",linked:1,full:1,req:1},
+ {k:"fb_refs",label:"参考图编号约定（一条一图，按上传顺序）",type:"multi",full:1,ph:"如：图1=主角A三视图设定板（初期）"},
+ {k:"fb_note",label:"本集备注（替代版镜头/带瑕疵镜头等）",type:"area",full:1}],
+ checks(){const c=[];
+   const lock=D.meta.ratio;
+   c.push(!lock?wa("顶部画幅锁未设定"):V("fb_ratio")===lock.split(" ")[0]?ok("画幅与立项卡锁定值一致"):er("画幅 "+V("fb_ratio")+" ≠ 立项卡锁定 "+lock));
+   c.push(V("fb_style")?ok("统一风格句已选（与台账同源）"):er("统一风格句未选"));
+   c.push(V("fb_tone")?ok("统一色调句已选"):er("统一色调句未选"));
+   const refs=V("fb_refs")||[];
+   if(refs.length){const nums=refs.map(x=>{const m=x.match(/图\s*(\d+)/);return m?parseInt(m[1],10):null}).filter(n=>n);
+     const sorted=nums.slice().sort((a,b)=>a-b);
+     const cont=sorted.every((n,i)=>n===i+1);
+     c.push(cont?ok("参考图编号连续 图1–图"+sorted.length):er("参考图编号不连续："+sorted.join(",")+" → 必须从图1连续"));}
+   else c.push(wa("参考图编号约定未填（GO2定稿后回填实际编号）"));
+   return c},
+ build(){return `剧名：${D.meta.proj||"【　】"}　集数：${D.meta.ep}　画幅：${g("fb_ratio")}　模型：${g("fb_model")}
+参考图编号约定（上传顺序）：
+${(V("fb_refs")||[]).join("\n")||"图1=【角色A】三视图设定板（【阶段】）"}
+统一风格句：${g("fb_style")}
+统一色调句：${g("fb_tone")}${V("fb_note")?"\n本集备注："+V("fb_note"):""}`}},
+
+{id:"L",stage:1,scope:"ep",name:"旁白清单行",doc:"…\\4.制作分镜脚本\\2.旁白\\旁白清单范本.md",rowMode:1,
+ tip:"表行数 = GO4 音频文件数，一条一行无漏无多。音频文件名按规范预生成，配音时照名导出即可。",
+ row:{title:"声音清单",head:"| 序号 | 位置 | 类型 | 角色 | 文本 | 字数 | 秒数 | 口型 | 音频文件名 |",
+   sep:"|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.nw_v)}-${rv(v.nw_l)} ${rv(v.nw_type)} ${(v.nw_text||"").length}字`,
+   line:(v,i)=>{const t=v.nw_text||"",sec=parseInt(v.nw_sec||"0",10),up=wordLimit(v.nw_type,sec);
+     const who=v.nw_type==="旁白"?"—":rv(v.nw_who);
+     const kind=v.nw_type==="台词"?"对白":v.nw_type==="内心独白"?"独白":"旁白";
+     const fn=`${D.meta.ep}_${rv(v.nw_v)}_${rv(v.nw_l)}_${v.nw_type==="旁白"?"旁白":rv(v.nw_who)}_${kind}${String((i||0)+1).padStart(2,"0")}.mp3`;
+     return `| ${(i||0)+1} | ${rv(v.nw_v)}-${rv(v.nw_l)} | ${rv(v.nw_type)} | ${who} | ${t}${t.length>up?" ⚠超字":""} | ${t.length}/${up} | ${sec}s | ${rv(v.nw_lip)} | ${fn} |`}},
+ fields:[
+ {k:"nw_v",label:"片段号",type:"input",def:"V01",req:1},
+ {k:"nw_l",label:"镜头号",type:"input",def:"L01",req:1},
+ {k:"nw_type",label:"类型",type:"sel",req:1},
+ {k:"nw_sec",label:"镜头秒数",type:"sel",req:1},
+ {k:"nw_who",label:"角色代号（旁白留空）",type:"input"},
+ {k:"nw_lip",label:"口型要求",type:"sel"},
+ {k:"nw_text",label:"原文",type:"input",full:1,req:1,limitFn:()=>wordLimit(V("nw_type"),V("nw_sec"))}],
+ checks(){const c=[];const rows=getRows("L");const t=V("nw_text")||"",up=wordLimit(V("nw_type"),V("nw_sec"));
+   if(t)c.push(t.length<=up?ok("当前条 "+t.length+"/"+up+" 字"):er("当前条超字 "+t.length+"/"+up));
+   if(V("nw_type")==="内心独白"&&V("nw_lip")!=="无口型")c.push(er("独白必须选「无口型」"));
+   if(!rows.length)return c;
+   c.push(ok("已抽 "+rows.length+" 条 → GO4 应产出 "+rows.length+" 个音频文件"));
+   const over=rows.filter(r=>(r.nw_text||"").length>wordLimit(r.nw_type,r.nw_sec));
+   c.push(over.length?er(over.length+" 条超字，需退回分镜拆句"):ok("全部字数合规"));
+   const monoBad=rows.filter(r=>r.nw_type==="内心独白"&&r.nw_lip!=="无口型");
+   if(monoBad.length)c.push(er(monoBad.length+" 条独白口型标注错误"));
+   const shots=getRows("J").filter(r=>r.sh_say&&r.sh_say!=="无");
+   if(shots.length)c.push(shots.length===rows.length?ok("与分镜有声镜头数一致（"+shots.length+"）"):wa("分镜有声镜头 "+shots.length+" 个 vs 本表 "+rows.length+" 条 → 核对是否漏抽"));
+   return c}},
+
+{id:"M",stage:1,scope:"ep",name:"BGM与音效行",doc:"…\\4.制作分镜脚本\\3.音乐\\BGM清单范本.md",rowMode:1,
+ tip:"情绪段覆盖全集时间轴无空窗；主乐器全剧统一一种；同情绪跨集复用同一文件形成听觉记忆点。",
+ row:{title:"BGM情绪段",head:"| 段号 | 覆盖片段 | 起止秒 | 情绪段 | 主乐器 | 检索词/风格 | 进出转场 | 复用 | 文件名 |",
+   sep:"|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.bgm_no)} ${rv(v.bgm_emo)} ${rv(v.bgm_from)}-${rv(v.bgm_to)}s`,
+   line:v=>`| ${rv(v.bgm_no)} | ${rv(v.bgm_cover)} | ${rv(v.bgm_from)}-${rv(v.bgm_to)}s | ${rv(v.bgm_emo)} | ${rv(v.bgm_inst)} | ${rv(v.bgm_style)} | ${rv(v.bgm_trans)} | ${rv(v.bgm_reuse)}${v.bgm_reusefrom?"（"+v.bgm_reusefrom+"）":""} | ${D.meta.ep}_主BGM_${rv(v.bgm_emo)}_60s.mp3 |`},
+ fields:[
+ {k:"bgm_no",label:"段号",type:"input",def:"B1",req:1},
+ {k:"bgm_cover",label:"覆盖片段",type:"input",def:"V1–V2",req:1},
+ {k:"bgm_from",label:"起始秒",type:"input",def:"0",req:1},
+ {k:"bgm_to",label:"结束秒",type:"input",def:"20",req:1},
+ {k:"bgm_emo",label:"情绪段类型",type:"sel",req:1},
+ {k:"bgm_inst",label:"主乐器（全剧统一）",type:"sel",linked:1,req:1},
+ {k:"bgm_style",label:"风格/检索词",type:"sel",linked:1,full:1},
+ {k:"bgm_trans",label:"进出点转场",type:"sel"},
+ {k:"bgm_reuse",label:"复用既有曲",type:"sel"},
+ {k:"bgm_reusefrom",label:"复用来源集",type:"input",ph:"如：E01同段"},
+ {k:"bgm_struct",label:"结构",type:"sel",full:1},
+ {k:"bgm_len",label:"时长",type:"input",def:"60秒"}],
+ checks(){const c=[];const rows=getRows("M");
+   if(!rows.length)return[wa("BGM情绪段未标注")];
+   const insts=[...new Set(rows.map(r=>r.bgm_inst).filter(Boolean))];
+   c.push(insts.length<=1?ok("主乐器全表统一："+(insts[0]||"—")):er("主乐器不统一："+insts.join("/")+" → 全剧只能一种"));
+   const sorted=rows.slice().sort((a,b)=>(parseFloat(a.bgm_from)||0)-(parseFloat(b.bgm_from)||0));
+   let gap=null;for(let i=1;i<sorted.length;i++){if((parseFloat(sorted[i].bgm_from)||0)>(parseFloat(sorted[i-1].bgm_to)||0)){gap=sorted[i-1].bgm_to+"→"+sorted[i].bgm_from;break}}
+   c.push(gap?wa("时间轴空窗 "+gap+"s（刻意静默请标「静默」段）"):ok("情绪段覆盖时间轴无空窗"));
+   const last=sorted[sorted.length-1];
+   c.push(/骤停|淡出|黑场/.test(last.bgm_trans||"")?ok("集尾已标收束方式"):wa("集尾段未标收束（淡出/骤停）"));
+   const reuse=rows.filter(r=>r.bgm_reuse&&r.bgm_reuse.indexOf("是")===0&&!r.bgm_reusefrom);
+   if(reuse.length)c.push(er(reuse.length+" 段标了复用但未写来源集"));
+   return c}},
+
+/* ================= GO2 ================= */
+{id:"N",stage:2,scope:"glob",name:"风格句定稿",doc:"2.AI图片生成\\1.提示词结构\\统一风格句与色调句配方库.md",
+ tip:"全剧一致性体系的根。定稿前必须做「双图同源实测」：同两句分别出角色板与场景板各1张，并排看色调是否同源。",
+ fields:[
+ {k:"pj_style",label:"美术风格（与立项卡同值）",type:"sel",linked:1,req:1},
+ {k:"fb_style",label:"统一风格句",type:"sel",linked:1,full:1,req:1},
+ {k:"fb_tone",label:"统一色调句",type:"sel",linked:1,full:1,req:1},
+ {k:"st_test1",label:"实测1：角色板文件名",type:"input",req:1,ph:"风格测试_角色板_v1.png"},
+ {k:"st_test2",label:"实测2：场景板文件名",type:"input",req:1,ph:"风格测试_场景板_v1.png"},
+ {k:"st_verdict",label:"双图同源结论",type:"sel",optsInline:["同源（可定稿）","不同源（需调色温重测）"],req:1},
+ {k:"st_round",label:"实测轮次（≤3）",type:"input",def:"1"},
+ {k:"st_neg",label:"通用负面清单（整段复制不删减）",type:"area",full:1,
+   def:"无人物、无动物、无角色、无生灵、无文字、无标签、无字幕、无LOGO、无水印、无UI元素、无点赞收藏按钮、无社交媒体截图感、不扁平二次元、不低多边形卡通、不杂乱拼贴、不裁切主体。"}],
+ checks(){const c=[];
+   const tone=V("fb_tone")||"";
+   c.push(/光|顶光|侧光|逆光/.test(tone)?ok("色调句含光源方向（跨镜头一致性关键）"):er("色调句缺光源方向 → 必须写死"));
+   c.push(/无字幕|无文字/.test(V("fb_style")||"")?ok("风格句带无字幕红线声明"):er("风格句缺无字幕红线声明"));
+   c.push(V("st_test1")&&V("st_test2")?ok("双图实测文件名已登记"):er("双图同源实测未做（定稿前必做）"));
+   c.push(V("st_verdict")==="同源（可定稿）"?ok("双图同源 → 可定稿写入台账首行"):er("双图不同源 → 调色温重测，不得定稿"));
+   const r=parseInt(V("st_round")||"1",10);
+   if(r>3)c.push(wa("实测已 "+r+" 轮（>3）→ 换配方而非无限微调"));
+   return c},
+ build(){return `## 全剧统一句（写入资产台账首行，所有提示词只从此复制）
+统一风格句：${g("fb_style")}
+统一色调句：${g("fb_tone")}
+画幅：${D.meta.ratio||g("pj_ratio")}
+
+## 双图同源实测
+- 角色板：${g("st_test1")}
+- 场景板：${g("st_test2")}
+- 结论：${g("st_verdict")}（第 ${g("st_round")} 轮）
+
+## 通用负面清单
+${g("st_neg")}`}},
+
+{id:"O",stage:2,scope:"glob",name:"场景九宫格",doc:"2.AI图片生成\\3.场景生成\\场景九宫格提示词范本.md",rowMode:1,
+ tip:"一个主场景一张板。环境特征=空间构成，视觉元素=记忆点符号，两者不重叠。同场景所有镜头必须引用同一张板。",
+ row:{title:"场景板清单",head:"场景九宫格提示词（每场景一条，无字版/标注版各生成一次）",sep:"",
+   label:v=>`${rv(v.sc_name)} · ${rv(v.sc_label)}`,
+   line:v=>{let t=`生成3张16:9横向美术设定展板，同一张画布内3行3列规整九宫格，九个子画幅大小均等，全部展示同一个场景空间。所有镜头共享同一套世界观设定、同一建筑结构、同一地貌逻辑、同一色调与光影体系。${rv(V("fb_style"))}，纯场景无人。
+
+场景主题：${rv(v.sc_name)}
+核心环境特征：${rml(v.sc_env,"；")}
+核心视觉元素：${rml(v.sc_vis,"；")}
+整体色调：${rv(v.fb_tone||V("fb_tone"))}${v.sc_extra?"\n本场景唯一主光源："+v.sc_extra:""}
+
+九宫格镜头排布顺序：
+第一行：高空俯视全景镜头、场景中心向东眺望视角、场景中心向西眺望视角
+第二行：场景中心向南眺望视角、场景中心向北眺望视角、核心建筑/核心区域近景镜头
+第三行：代表性结构特写镜头、特色物件区域近景镜头、场景边界远景氛围镜头
+
+要求：九张画面保持同一空间逻辑，同一比例，同一美术风格，同一光源方向。不能出现人物、动物、角色、生灵。严禁画面出现任何文字、标签、字幕、LOGO、水印。不要扁平二次元画风，拒绝低多边形卡通模型，不要杂乱拼贴感。`;
+     if(v.sc_label==="是（标注展示版）")t+="\n把它升级成横向设定板：保留九宫格内容，增加方位标题、结构说明和统一版式，方便做美术资产展示。";
+     return t+`\n存档：场景板_${rv(v.sc_name)}_${v.sc_label==="是（标注展示版）"?"标注版":"无字版"}_v1.png → _final.png`}},
+ fields:[
+ {k:"sc_name",label:"场景名称（4-8字）",type:"input",req:1,max:8,ph:"地点+功能"},
+ {k:"sc_label",label:"版本",type:"sel",req:1},
+ {k:"sc_env",label:"核心环境特征（3-5条）",type:"multi",linked:1,req:1},
+ {k:"sc_vis",label:"核心视觉元素（3-5条）",type:"multi",linked:1,req:1},
+ {k:"fb_tone",label:"整体色调（全剧共用）",type:"sel",linked:1,full:1},
+ {k:"sc_extra",label:"本场景唯一主光源（夜戏/雨戏必填）",type:"input",full:1,ph:"如：唯一主光源为祭坛阵法青光，自下向上"}],
+ checks(){const c=[];const env=V("sc_env")||[],vis=V("sc_vis")||[];
+   c.push(env.length>=3&&env.length<=5?ok("环境特征 "+env.length+"/3-5"):er("环境特征 "+env.length+" 条，需 3–5"));
+   c.push(vis.length>=3&&vis.length<=5?ok("视觉元素 "+vis.length+"/3-5"):er("视觉元素 "+vis.length+" 条，需 3–5"));
+   const dup=env.filter(x=>vis.indexOf(x)>=0);
+   c.push(dup.length?er("环境特征与视觉元素重叠："+dup.join("、")):ok("两类要素无重叠"));
+   const rows=getRows("O");const names={};rows.forEach(r=>{const k=r.sc_name+"|"+r.sc_label;names[k]=(names[k]||0)+1});
+   const d=Object.keys(names).filter(k=>names[k]>1);
+   if(d.length)c.push(er("重复场景+版本："+d.join("、")));
+   const noWord=rows.filter(r=>r.sc_label&&r.sc_label.indexOf("否")===0);
+   c.push(noWord.length?ok(noWord.length+" 张无字版（视频参考用）"):wa("尚无无字版 → 视频参考首选无字版"));
+   return c}},
+
+{id:"P",stage:2,scope:"glob",name:"道具单图",doc:"2.AI图片生成\\4.道具生成\\道具单图提示词范本.md",rowMode:1,
+ tip:"剧情里会被特写/拿取/使用的物件一律单独出图。尺寸感用身体参照（三指宽/掌心大），禁「大小合适」类模糊词。",
+ row:{title:"道具清单",head:"道具单图提示词 + 道具清单表",sep:"",
+   label:v=>`${rv(v.pr_name)} · ${rml(v.pr_states)}`,
+   line:v=>`生成一张3D高精度道具设定图，${rv(v.pr_ratio)}，${rv(v.pr_bg)}背景，主体居中，留白充足。
+道具名称：${rv(v.pr_name)}
+形态结构：${rml(v.pr_struct)}
+材质工艺：${rv(v.pr_mat)}、${rml(v.pr_craft)}
+光效状态：${rv(v.pr_glow)}
+摆放状态：${rml(v.pr_states)}（多版同画布并排）
+渲染要求：${rv(V("fb_style"))}，微距级细节，中性棚拍光+道具自发光，投影干净，边缘清晰。
+一致性要求：与剧中使用状态完全一致，同一道具多版之间形态材质光效不变。
+负面清单：无文字、无标签、无LOGO、无水印、无手模（掌中态除外）、无多余道具、无UI元素、不扁平二次元、不低多边形。
+清单行：| ${rv(v.pr_name)} | ${rv(v.pr_ep)} | ${rml(v.pr_states)} | 道具_${rv(v.pr_name)}_v1.png | ${rv(v.pr_status)} |`},
+ fields:[
+ {k:"pr_name",label:"道具名称",type:"input",req:1},
+ {k:"pr_ep",label:"出现集数/片段",type:"input",ph:"E01视频3"},
+ {k:"pr_ratio",label:"画幅",type:"sel"},
+ {k:"pr_bg",label:"背景",type:"sel"},
+ {k:"pr_struct",label:"形态结构（含尺寸感，2-4条）",type:"multi",req:1,ph:"如：掌心大、内核+外壳+纹饰三层"},
+ {k:"pr_mat",label:"材质",type:"sel",linked:1,req:1},
+ {k:"pr_craft",label:"表面工艺",type:"multi",ph:"浮雕/镶嵌/缝线/磨损"},
+ {k:"pr_glow",label:"光效状态",type:"sel",linked:1},
+ {k:"pr_states",label:"摆放状态（多选并排）",type:"multi",req:1},
+ {k:"pr_status",label:"状态",type:"sel",def:"待生成"}],
+ checks(){const c=[];const st=V("pr_struct")||[];
+   c.push(st.length>=2&&st.length<=4?ok("形态结构 "+st.length+"/2-4"):er("形态结构 "+st.length+" 条，需 2–4"));
+   c.push(st.some(x=>/cm|指|掌|米|寸/.test(x))?ok("尺寸感用身体/数值参照"):er("尺寸感缺身体参照 → 禁「大小合适」类模糊词"));
+   const states=V("pr_states")||[];
+   c.push(states.length?ok("摆放状态 "+states.length+" 版并排"):er("摆放状态未选"));
+   const rows=getRows("P");
+   if(rows.length)c.push(ok("道具清单已 "+rows.length+" 条"));
+   const chars=getRows("H");
+   const feats=[].concat(...chars.map(r=>r.ch_feat||[]));
+   if(feats.length&&rows.length){const names=rows.map(r=>r.pr_name);
+     const miss=feats.filter(f=>names.every(n=>!f.includes(n)&&!n.includes(f)));
+     if(miss.length)c.push(wa("角色标志物件可能未入道具清单："+miss.slice(0,3).join("、")));}
+   return c}},
+
+{id:"Q",stage:2,scope:"ep",name:"关键帧首帧",doc:"2.AI图片生成\\5.分镜关键帧图\\关键帧首帧图提示词范本.md",rowMode:1,
+ tip:"只为高难度片段做：≥3人对峙 / 特殊构图 / 已重roll 2次构图失控 / 集首钩子。普通片段角色板+场景板已够。",
+ row:{title:"关键帧清单",head:"关键帧首帧图提示词（上传时放第一张，其后参考图编号顺延）",sep:"",
+   label:v=>`${D.meta.ep}_${rv(v.kf_v)} ${rv(v.kf_shot)} ${rv(v.kf_comp)}`,
+   line:v=>`生成一张${(D.meta.ratio||"16:9").split(" ")[0]}电影级关键帧概念图，作为视频第一帧参考。
+场景：引用【${rv(v.kf_scene)}】九宫格板空间（建筑结构、色调、光源方向与该板完全一致）：${rv(v.kf_desc)}
+人物站位：${rml(v.kf_pos,"；")}
+景别与机位：${rv(v.kf_shot)}+${rv(v.kf_cam)}+${rv(v.kf_lens)}
+构图要求：${rv(v.kf_comp)}，主体清晰，纵深层次：${rml(v.kf_depth,"；")}
+光与色：与场景板同一光源方向与色调体系，${rv(v.kf_light)}
+风格：${rv(V("fb_style"))}
+负面清单：无文字、无字幕、无LOGO、无水印、无UI元素、不扁平二次元、不低多边形、人物不崩脸、手指数量正确。
+存档：关键帧_${D.meta.ep}_${rv(v.kf_v)}_首帧_v1.png → _final.png（上传为图1，其余编号顺延）`},
+ fields:[
+ {k:"kf_v",label:"片段号",type:"input",def:"V01",req:1},
+ {k:"kf_reason",label:"必做理由",type:"sel",optsInline:["≥3人对峙","特殊构图","重roll 2次构图失控","集首钩子"],req:1},
+ {k:"kf_scene",label:"引用场景板名",type:"input",req:1},
+ {k:"kf_desc",label:"场景压缩句",type:"input",full:1,ph:"时间+地点+光线+氛围"},
+ {k:"kf_pos",label:"人物站位（角色+位置+起始pose）",type:"multi",req:1,ph:"如：主角A位于左1/3，弓步前倾起手"},
+ {k:"kf_shot",label:"景别",type:"sel",req:1},
+ {k:"kf_cam",label:"机位",type:"sel"},
+ {k:"kf_lens",label:"焦段感",type:"sel"},
+ {k:"kf_comp",label:"构图",type:"sel"},
+ {k:"kf_depth",label:"纵深三层",type:"multi",ph:"前景/中景/远景各一条"},
+ {k:"kf_light",label:"本帧特殊光效",type:"sel"}],
+ checks(){const c=[];
+   c.push(V("kf_reason")?ok("必做理由已记录："+V("kf_reason")):er("未记录必做理由 → 普通片段不该做关键帧（浪费成本）"));
+   const pos=V("kf_pos")||[];
+   c.push(pos.length?ok("站位 "+pos.length+" 条"):er("人物站位未填"));
+   const depth=V("kf_depth")||[];
+   c.push(depth.length===3?ok("纵深三层齐"):wa("纵深层次 "+depth.length+"/3（前/中/远）"));
+   const shots=getRows("J").filter(r=>r.sh_v===V("kf_v"));
+   if(shots.length){const s=shots[0];
+     c.push(s.sh_shot===V("kf_shot")?ok("景别与分镜首镜头一致"):er("景别 "+V("kf_shot")+" ≠ 分镜首镜头 "+s.sh_shot+" → 模型不会从该帧起演"));}
+   return c}},
+
+{id:"R",stage:2,scope:"glob",name:"资产台账行",doc:"2.AI图片生成\\资产台账范本.md",rowMode:1,
+ tip:"视频生成时的参考图上传顺序以本台账「编号」列为准。编号必须连续；改设定=新版本+换行+全局替换引用，禁止混版。",
+ row:{title:"资产台账",head:"| 编号 | 类型 | 名称/角色 | 阶段/版本 | 文件名 | 持续范围/用途 | 定稿日期 | 启用集数 |",
+   sep:"|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.as_no)} ${rv(v.as_type)} ${rv(v.as_name)}`,
+   line:v=>`| ${rv(v.as_no)} | ${rv(v.as_type)} | ${rv(v.as_name)} | ${rv(v.as_ver)} | ${rv(v.as_file)} | ${rv(v.as_use)} | ${rv(v.as_date)} | ${rv(v.as_eps)} |`},
+ fields:[
+ {k:"as_no",label:"编号（图N，连续）",type:"input",req:1,ph:"图1"},
+ {k:"as_type",label:"资产类型",type:"sel",req:1},
+ {k:"as_name",label:"名称/角色代号",type:"input",req:1},
+ {k:"as_ver",label:"阶段/版本状态",type:"input",ph:"初期 / 无字版 / 悬浮态+匣中态并排"},
+ {k:"as_file",label:"文件名（_final）",type:"input",full:1,req:1},
+ {k:"as_base",label:"基体资产（状态变体必填）",type:"input",ph:"图1角色板"},
+ {k:"as_use",label:"持续范围/用途",type:"input",full:1,ph:"E03场景3-集末 / 全部群演戏"},
+ {k:"as_date",label:"定稿日期",type:"input"},
+ {k:"as_eps",label:"启用集数",type:"input",def:"E01-"}],
+ checks(){const c=[];const rows=getRows("R");
+   const f=V("as_file")||"";
+   if(f)c.push(/_final/.test(f)?ok("文件名为定稿版"):er("文件名未含 _final → 台账只登记定稿资产"));
+   if(V("as_type")==="状态变体")c.push(V("as_base")?ok("变体已标基体资产"):er("状态变体必须标基体资产（Edit从基体改出）"));
+   if(!rows.length)return c;
+   const nums=rows.map(r=>{const m=(r.as_no||"").match(/(\d+)/);return m?parseInt(m[1],10):0}).sort((a,b)=>a-b);
+   const cont=nums.every((n,i)=>n===i+1);
+   c.push(cont?ok("编号连续 图1–图"+nums.length):er("编号不连续："+nums.join(",")+" → 上传顺序会错位"));
+   const notFinal=rows.filter(r=>!/_final/.test(r.as_file||""));
+   if(notFinal.length)c.push(er(notFinal.length+" 条资产非 _final"));
+   const variants=rows.filter(r=>r.as_type==="状态变体");
+   const needV=getRows("I").filter(r=>r.st_need==="是");
+   if(needV.length)c.push(variants.length>=needV.length?ok("变体图数量覆盖状态表需求（"+variants.length+"/"+needV.length+"）"):er("状态表需 "+needV.length+" 张变体，台账只有 "+variants.length+" 张"));
+   return c}},
+
+{id:"S",stage:2,scope:"glob",name:"一致性修复链",doc:"2.AI图片生成\\6.一致性修复\\一致性修复引导.md",rowMode:1,
+ tip:"先修后roll：问题面积<10%且不涉及整体构图走Edit，比重roll便宜一个数量级。一次只修一个问题，修复链必须可追溯。",
+ row:{title:"修复链",head:"| 日期 | 资产 | 问题类型 | Edit指令 | 原版本→新版本 | 决策 | 下游影响 |",
+   sep:"|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.fx_asset)} ${rv(v.fx_type)} → ${rv(v.fx_to)}`,
+   line:v=>`| ${rv(v.fx_date)} | ${rv(v.fx_asset)} | ${rv(v.fx_type)} | ${rv(v.fx_cmd)} | ${rv(v.fx_from)}→${rv(v.fx_to)} | ${rv(v.fx_decision)} | ${rv(v.fx_impact)} |`},
+ fields:[
+ {k:"fx_date",label:"日期",type:"input"},
+ {k:"fx_asset",label:"资产名/编号",type:"input",req:1},
+ {k:"fx_type",label:"问题类型（七类）",type:"sel",req:1},
+ {k:"fx_area",label:"问题面积占比(%)",type:"input",def:"5",req:1},
+ {k:"fx_decision",label:"修/roll决策",type:"sel",req:1},
+ {k:"fx_cmd",label:"Edit指令原文",type:"area",full:1,req:1,ph:"仅修改【区域】的【问题】，使其与【基准】完全一致，其余像素不变"},
+ {k:"fx_from",label:"原版本",type:"input",def:"v1"},
+ {k:"fx_to",label:"新版本",type:"input",def:"v2",req:1},
+ {k:"fx_tries",label:"本问题Edit尝试次数",type:"input",def:"1"},
+ {k:"fx_impact",label:"下游影响（需重roll的镜头）",type:"input",full:1,ph:"问题不可见则写「不返工」"}],
+ checks(){const c=[];
+   const area=parseFloat(V("fx_area")||"0");
+   const dec=V("fx_decision")||"";
+   if(dec.indexOf("Edit修")===0)c.push(area<10?ok("面积 "+area+"% <10% → Edit修决策正确"):er("面积 "+area+"% ≥10% → 应重roll而非Edit"));
+   const tries=parseInt(V("fx_tries")||"1",10);
+   if(tries>2&&dec.indexOf("Edit")===0)c.push(er("Edit已尝试 "+tries+" 次（>2）→ 按决策线必须重roll"));
+   c.push(V("fx_cmd")?ok("Edit指令已存档（可复用）"):er("Edit指令未存档 → 禁止无记录修复"));
+   const rows=getRows("S");
+   if(rows.length)c.push(ok("修复链已 "+rows.length+" 条，台账变更日志可追溯"));
+   return c}},
+
+/* ================= GO3 ================= */
+{id:"T",stage:3,scope:"ep",name:"视频提示词拼装",doc:"3.AI视频生成\\1.参数设置\\视频提示词结构总纲.md",
+ tip:"五段式：主体动作→镜头语言→空间与光→风格画质→动态特效。中文原文直投，禁写时间结构词与台词原文（会诱发生成字幕）。",
+ fields:[
+ {k:"vp_shotid",label:"镜头号",type:"input",req:1,ph:"E01_V01_L01"},
+ {k:"vp_type",label:"镜头类型档",type:"sel",src:"sh_type",req:1},
+ {k:"vp_pic",label:"画面内容+动作+表情+情绪（分镜原文）",type:"area",full:1,req:1},
+ {k:"vp_shot",label:"景别",type:"sel",src:"sh_shot",req:1},
+ {k:"vp_cam",label:"拍摄方式",type:"sel",src:"sh_cam"},
+ {k:"vp_move",label:"运镜（只一个）",type:"sel",src:"sh_move"},
+ {k:"vp_space",label:"空间与光（引用场景板，不重描）",type:"input",full:1},
+ {k:"fb_style",label:"统一风格句",type:"sel",linked:1,full:1,req:1},
+ {k:"fb_tone",label:"统一色调句",type:"sel",linked:1,full:1,req:1},
+ {k:"vp_extra",label:"镜头类型附加词",type:"sel",full:1},
+ {k:"vp_lip",label:"口型处理",type:"sel",req:1},
+ {k:"vp_sec",label:"镜头秒数",type:"sel",src:"sh_sec",req:1},
+ {k:"vp_size",label:"出片 size",type:"sel",src:"ev_size"},
+ {k:"vp_steps",label:"steps",type:"input",def:"40"},
+ {k:"vp_cfg",label:"CFG",type:"input",def:"5.0"},
+ {k:"vp_neg",label:"负向框（不写进正向）",type:"area",full:1,
+   def:"无人物变形、无多余手指、无肢体扭曲、无面部崩坏、无文字、无字幕、无水印、无LOGO、无UI元素、无闪烁、无画面撕裂、无低多边形、不扁平二次元"}],
+ checks(){const c=[];const p=V("vp_pic")||"";
+   c.push(!/\d+\s*秒|第\s*\d+\s*镜头|接着上一|10秒/.test(p)?ok("无时间结构词"):er("画面描述含时间结构词 → 逐镜头出片禁写，模型会塞多段动作"));
+   c.push(!/场景同前|同上|同前/.test(p)?ok("无「场景同前」类表述"):er("含「场景同前」→ 每镜头空间描述必须独立完整"));
+   c.push(!/[""].+[""]/.test(p)?ok("无台词原文（不会诱发字幕）"):er("含引号台词原文 → 台词靠音频驱动，写进提示词会生成字幕"));
+   const moves=(p.match(/推镜|拉镜|摇镜|移镜|跟拍|环绕|升降|甩镜/g)||[]);
+   c.push(moves.length<=1?ok("主运镜 ≤1 个"):wa("画面描述含 "+moves.length+" 个运镜词 → 一镜只用一个，多个互相打架"));
+   const sec=parseInt(V("vp_sec")||"0",10);
+   c.push(ok("帧数 = "+sec+"s × 24 = "+(sec*24)+" 帧"));
+   const lock=(D.meta.ratio||"").split(" ")[0];const size=V("vp_size")||"";
+   if(lock&&size){const w=parseInt(size),h=parseInt(size.split("*")[1]);
+     const r=w/h,want=lock==="16:9"?16/9:9/16;
+     c.push(Math.abs(r-want)<0.05?ok("size 比例与画幅锁一致"):er("size "+size+" 比例 ≠ 画幅锁 "+lock));}
+   if(V("vp_lip")==="嘴部闭合，无开口动作（独白）")c.push(ok("独白镜头已声明嘴部闭合"));
+   const lip=D.meta.lip||"";
+   if(lip.indexOf("路线A")===0&&V("vp_lip")==="角色开口说话，口型自然（路线B）")c.push(er("口型锁为路线A，但选了路线B写法"));
+   if(lip.indexOf("路线B")===0&&V("vp_lip")==="S2V音频驱动（路线A，不写台词内容）")c.push(er("口型锁为路线B，但选了路线A写法"));
+   return c},
+ build(){const sec=parseInt(V("vp_sec")||"0",10);
+   return `【正向提示词】→ prompts/${V("vp_shotid")||"镜头号"}.txt
+${g("vp_shot")}、${g("vp_cam")}、${g("vp_move")}，${g("vp_pic")}，${g("vp_space")}，${g("vp_lip")}，${g("vp_extra")}，${g("fb_style")}，${g("fb_tone")}
+
+【负向框】
+${g("vp_neg")}
+
+【参数】
+size=${g("vp_size")}｜帧数=${sec*24}（${sec}s×24）｜steps=${g("vp_steps")}｜CFG=${g("vp_cfg")}｜类型档=${g("vp_type")}
+首帧比例必须与 size 一致；定稿后 seed 回填镜头清单表。`}},
+
+{id:"U",stage:3,scope:"ep",name:"镜头清单行",doc:"3.AI视频生成\\2.生成与验收\\镜头清单表范本.md",rowMode:1,
+ tip:"本集视频生产的唯一状态看板。出门时状态列不能残留「待生成/草稿中/定稿中/质检中/重roll中/兜底中」。",
+ row:{title:"镜头看板",head:"| 镜头号 | 片段 | 秒 | 帧 | 类型档 | 首帧来源 | 双锁 | size | steps | CFG | seed | 口型 | VLM均分 | 状态 | 版本 | 耗时 | 兜底 |",
+   sep:"|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.sl_id)} ${rv(v.sl_status)}${v.sl_seed?" seed:"+v.sl_seed:""}`,
+   line:v=>`| ${rv(v.sl_id)} | ${rv(v.sl_v)} | ${rv(v.sl_sec)} | ${(parseInt(v.sl_sec||"0",10)*24)||"【　】"} | ${rv(v.sl_type)} | ${rv(v.sl_first)} | ${rv(v.sl_lock)} | ${rv(v.sl_size)} | ${rv(v.sl_steps)} | ${rv(v.sl_cfg)} | ${rv(v.sl_seed)} | ${rv(v.sl_lip)} | ${rv(v.sl_vlm)} | ${rv(v.sl_status)} | ${rv(v.sl_ver)} | ${rv(v.sl_min)} | ${rv(v.sl_fallback)} |`},
+ fields:[
+ {k:"sl_id",label:"镜头号",type:"input",req:1,ph:"L01"},
+ {k:"sl_v",label:"片段",type:"input",def:"V01",req:1},
+ {k:"sl_sec",label:"秒数",type:"sel",src:"sh_sec",req:1},
+ {k:"sl_type",label:"镜头类型档",type:"sel",src:"sh_type"},
+ {k:"sl_first",label:"首帧来源",type:"sel",req:1},
+ {k:"sl_firstfile",label:"首帧文件",type:"input",full:1},
+ {k:"sl_lock",label:"尾帧双锁",type:"sel"},
+ {k:"sl_size",label:"size",type:"sel",src:"ev_size"},
+ {k:"sl_steps",label:"steps",type:"input",def:"40"},
+ {k:"sl_cfg",label:"CFG",type:"input",def:"5.0"},
+ {k:"sl_seed",label:"seed（定稿必填）",type:"input"},
+ {k:"sl_lip",label:"口型",type:"sel"},
+ {k:"sl_audio",label:"台词音频文件（路线A必填）",type:"input",full:1},
+ {k:"sl_vlm",label:"VLM均分",type:"input"},
+ {k:"sl_status",label:"状态",type:"sel",req:1,def:"待生成"},
+ {k:"sl_ver",label:"版本",type:"input",def:"v1"},
+ {k:"sl_min",label:"耗时(min)",type:"input"},
+ {k:"sl_fallback",label:"兜底",type:"sel",def:"否"},
+ {k:"sl_note",label:"备注（瑕疵维/废弃原因）",type:"input",full:1}],
+ checks(){const c=[];const rows=getRows("U");
+   const lip=D.meta.lip||"";
+   if(lip.indexOf("路线A")===0&&V("sl_lip")==="S2V")c.push(V("sl_audio")?ok("路线A台词音频已就位"):er("路线A口型镜头缺台词音频 → 音频必须先于出片"));
+   if(V("sl_status")==="定稿"||V("sl_status")==="定稿(带瑕疵)")c.push(V("sl_seed")?ok("定稿 seed 已记录"):er("定稿镜头未记 seed → 无法复现"));
+   if(V("sl_lock")==="是")c.push(V("sl_first")==="上一镜头尾帧"||V("sl_first")==="尾帧Edit修正版"?ok("双锁镜头首帧来源正确"):er("双锁镜头首帧必须是上一尾帧或其Edit修正版"));
+   if(!rows.length)return c;
+   const wip=rows.filter(r=>["待生成","草稿中","定稿中","质检中","重roll中","兜底中"].indexOf(r.sl_status)>=0);
+   c.push(wip.length?er(wip.length+" 个镜头仍在制（"+wip.map(r=>r.sl_id).join("/")+"）→ 不可出门"):ok("无在制状态残留"));
+   const done=rows.filter(r=>(r.sl_status||"").indexOf("定稿")===0);
+   const noSeed=done.filter(r=>!r.sl_seed);
+   c.push(noSeed.length?er(noSeed.length+" 个定稿镜头缺 seed"):ok("定稿镜头 seed 全在档（"+done.length+" 个）"));
+   const fb=rows.filter(r=>r.sl_fallback&&r.sl_fallback!=="否");
+   c.push(fb.length<=2?ok("兜底 "+fb.length+"/2 镜头"):er("兜底 "+fb.length+" 镜头 >2 上限 → 回GO3排查本地流程"));
+   const flaw=rows.filter(r=>r.sl_status==="定稿(带瑕疵)");
+   if(flaw.length)c.push(wa(flaw.length+" 个带瑕疵镜头 → 清单须交剪辑做遮挡规避"));
+   const totalSec=rows.reduce((a,r)=>a+(parseInt(r.sl_sec)||0),0);
+   c.push(ok("本集总时长 "+totalSec+"s（"+(totalSec/60).toFixed(2)+" min）｜镜头 "+rows.length+" 个"));
+   const shots=getRows("J");
+   if(shots.length)c.push(shots.length===rows.length?ok("镜头数与分镜一致"):wa("分镜 "+shots.length+" 镜头 vs 看板 "+rows.length+" → 核对漏项"));
+   return c}},
+
+{id:"V",stage:3,scope:"ep",name:"连续性审表",doc:"3.AI视频生成\\2.生成与验收\\连续性导演审表范本.md",rowMode:1,
+ tip:"一审（生成前）核衔接计划，二审（拼装后）核成片交界。尾帧链保证「能接」，审表保证「接得对」。",
+ row:{title:"衔接审表",head:"| 衔接对 | 衔接类型 | 上一收尾状态 | 下一起始状态 | 一致 | 首帧来源 | 转场 | 二审结论 | 处理 |",
+   sep:"|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.ct_pair)} ${rv(v.ct_kind)} 二审:${rv(v.ct_verdict)}`,
+   line:v=>`| ${rv(v.ct_pair)} | ${rv(v.ct_kind)} | ${rv(v.ct_prev)} | ${rv(v.ct_next)} | ${rv(v.ct_same)} | ${rv(v.ct_src)} | ${rv(v.ct_trans)} | ${rv(v.ct_verdict)} | ${rv(v.ct_fix)} |`},
+ fields:[
+ {k:"ct_pair",label:"衔接对",type:"input",req:1,ph:"V01L03→V01L04"},
+ {k:"ct_kind",label:"衔接类型",type:"sel",req:1},
+ {k:"ct_prev",label:"上一收尾状态",type:"input",full:1,req:1,ph:"动作/姿态/手持/伤势/光向"},
+ {k:"ct_next",label:"下一起始状态",type:"input",full:1,req:1},
+ {k:"ct_same",label:"是否一致",type:"sel",req:1},
+ {k:"ct_axis",label:"轴线备注（换机位必填）",type:"input",full:1,ph:"双方位置关系左右不翻"},
+ {k:"ct_src",label:"首帧来源",type:"sel"},
+ {k:"ct_trans",label:"转场方式",type:"sel",src:"sh_trans"},
+ {k:"ct_light",label:"光向一致",type:"sel",src:"ct_yes"},
+ {k:"ct_verdict",label:"二审结论",type:"sel"},
+ {k:"ct_fix",label:"处理",type:"sel"}],
+ checks(){const c=[];const rows=getRows("V");
+   if(V("ct_kind")==="动作连续换机位")c.push(V("ct_axis")?ok("换机位已标轴线（不越轴）"):er("换机位未标轴线备注 → 越轴风险"));
+   if(V("ct_kind")&&V("ct_kind").indexOf("动作连续")===0)c.push(V("ct_same")==="是"?ok("收尾=起始一致"):er("动作连续对收尾≠起始 → 改分镜状态词或首帧来源"));
+   if(!rows.length)return[wa("审表未填：需覆盖全部相邻镜头对与片段对")];
+   const noV=rows.filter(r=>!r.ct_verdict);
+   c.push(noV.length?wa(noV.length+" 对尚未二审（拼装后回填）"):ok("全部已二审"));
+   const fail=rows.filter(r=>r.ct_verdict==="不过");
+   const noFix=fail.filter(r=>!r.ct_fix||r.ct_fix==="无需处理");
+   c.push(noFix.length?er(noFix.length+" 对二审不过但无处理 → 必须闭环"):ok(fail.length?fail.length+" 对不过已全部闭环":"二审全过"));
+   const light=rows.filter(r=>r.ct_light==="否");
+   if(light.length)c.push(wa(light.length+" 对光向不一致 → 跨时段须有转场+旁白提示"));
+   const shots=getRows("J");
+   if(shots.length>1)c.push(rows.length>=shots.length-1?ok("审表覆盖相邻对（"+rows.length+"/"+(shots.length-1)+"）"):wa("审表 "+rows.length+" 对 < 相邻对 "+(shots.length-1)+" → 可能有漏"));
+   return c}},
+
+{id:"W",stage:3,scope:"ep",name:"VLM六维质检",doc:"3.AI视频生成\\2.生成与验收\\VLM成片质检闭环范本.md",rowMode:1,
+ tip:"过线=均分≥4 且无单维≤2。不过按 critique 定向改写重roll ≤3轮；3轮不过取最高分标「带瑕疵」，不留空。人工终审否决权高于VLM。",
+ row:{title:"质检记录",head:"| 镜头 | 1画质 | 2内容 | 3角色 | 4艺术 | 5物理 | 6衔接 | 均分 | 判定 | 轮次 | critique摘要 | 改写方向 |",
+   sep:"|---|---|---|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.vl_id)} 均分${vlAvg(v)} ${vlPass(v)?"过":"不过"}`,
+   line:v=>`| ${rv(v.vl_id)} | ${rv(v.vl_d1)} | ${rv(v.vl_d2)} | ${rv(v.vl_d3)} | ${rv(v.vl_d4)} | ${rv(v.vl_d5)} | ${rv(v.vl_d6)} | ${vlAvg(v)} | ${vlPass(v)?"过":"不过"} | ${rv(v.vl_round)} | ${rv(v.vl_crit)} | ${rv(v.vl_rewrite)} |`},
+ fields:[
+ {k:"vl_id",label:"镜头号",type:"input",req:1,ph:"E01V01L01"},
+ {k:"vl_d1",label:"1 画面质量",type:"sel",optsInline:["1","2","3","4","5"],req:1},
+ {k:"vl_d2",label:"2 内容准确度",type:"sel",optsInline:["1","2","3","4","5"],req:1},
+ {k:"vl_d3",label:"3 角色一致性",type:"sel",optsInline:["1","2","3","4","5"],req:1},
+ {k:"vl_d4",label:"4 艺术性",type:"sel",optsInline:["1","2","3","4","5"],req:1},
+ {k:"vl_d5",label:"5 物理合理性",type:"sel",optsInline:["1","2","3","4","5"],req:1},
+ {k:"vl_d6",label:"6 衔接性",type:"sel",optsInline:["1","2","3","4","5"],req:1},
+ {k:"vl_round",label:"重roll轮次",type:"input",def:"1"},
+ {k:"vl_crit",label:"critique 摘要",type:"area",full:1,req:1},
+ {k:"vl_rewrite",label:"定向改写方向",type:"sel"},
+ {k:"vl_human",label:"人工终审",type:"sel",optsInline:["过","不过（否决VLM）"],req:1},
+ {k:"vl_best",label:"多候选对比结论",type:"input",full:1,ph:"如：v2衔接与角色一致性优于v1，选v2"}],
+ checks(){const c=[];const cur={vl_d1:V("vl_d1"),vl_d2:V("vl_d2"),vl_d3:V("vl_d3"),vl_d4:V("vl_d4"),vl_d5:V("vl_d5"),vl_d6:V("vl_d6")};
+   const dims=[1,2,3,4,5,6].map(i=>parseInt(cur["vl_d"+i]||"0",10));
+   if(dims.every(n=>n>0)){const avg=(dims.reduce((a,b)=>a+b,0)/6),min=Math.min(...dims);
+     c.push(avg>=4&&min>2?ok("均分 "+avg.toFixed(2)+"，最低维 "+min+" → 过线"):er("均分 "+avg.toFixed(2)+"，最低维 "+min+" → 不过线（需均分≥4且无单维≤2）"));
+     const low=dims.map((n,i)=>n<=2?["画质","内容","角色","艺术","物理","衔接"][i]:null).filter(Boolean);
+     if(low.length)c.push(wa("单维≤2："+low.join("/")+" → 按对应方向定向改写，不盲改"));}
+   const round=parseInt(V("vl_round")||"1",10);
+   if(round>3)c.push(er("已 "+round+" 轮（>3）→ 取历史最高分标「定稿(带瑕疵)」，不再重roll"));
+   c.push(V("vl_human")==="过"?ok("人工终审通过"):V("vl_human")?er("人工终审否决 → 无论VLM分数均判不过"):wa("人工终审未填"));
+   const rows=getRows("W");
+   if(rows.length){const pass=rows.filter(vlPass).length;
+     c.push(ok("已质检 "+rows.length+" 镜头，过线 "+pass+"，带瑕疵 "+(rows.length-pass)));}
+   return c}},
+
+/* ================= GO4 ================= */
+{id:"X",stage:4,scope:"glob",name:"音色台账",doc:"4.配音配乐\\音色台账范本.md",rowMode:1,
+ tip:"一个角色一个音色，全剧不换。锁音流程：3候选试读30字 → 怒/悲/喜三句情绪跨度复测 → 定1个 → 参数截图存档。",
+ row:{title:"音色台账",head:"| 角色代号 | 音色名/ID | 工具 | 关键参数 | 锁音日期 | 复测情绪 | 启用集数 | 状态 |",
+   sep:"|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.vc_who)} · ${rv(v.vc_id)} · ${rv(v.vc_st)}`,
+   line:v=>`| ${rv(v.vc_who)} | ${rv(v.vc_id)} | ${rv(v.vc_src)} | ${rv(v.vc_param)} | ${rv(v.vc_date)} | ${rml(v.vc_emo,"/")} | ${rv(v.vc_eps)} | ${rv(v.vc_st)} |`},
+ fields:[
+ {k:"vc_who",label:"角色代号",type:"input",req:1},
+ {k:"vc_id",label:"音色名/ID",type:"input",req:1},
+ {k:"vc_src",label:"工具",type:"sel",req:1},
+ {k:"vc_param",label:"关键参数（语速/音调/情感）",type:"input",full:1,ph:"语速1.0/情感:坚定"},
+ {k:"vc_date",label:"锁音日期",type:"input"},
+ {k:"vc_emo",label:"情绪跨度复测",type:"check",src:"vc_emo",want:3},
+ {k:"vc_eps",label:"启用集数",type:"input",def:"E01-"},
+ {k:"vc_st",label:"状态",type:"sel",req:1,def:"候选"},
+ {k:"vc_shot",label:"参数截图文件名",type:"input",full:1,ph:"音色截图/主角A_2026-11-12.png"}],
+ checks(){const c=[];const rows=getRows("X");
+   const emo=V("vc_emo")||[];
+   c.push(emo.length>=3?ok("情绪跨度复测 "+emo.length+" 句"):er("复测不足3句（怒/悲/喜）→ 锁音流程未完成"));
+   if(V("vc_st")==="在用")c.push(V("vc_shot")?ok("参数截图已存档"):er("在用音色缺参数截图 → 换机无法复现"));
+   if(!rows.length)return c;
+   const active=rows.filter(r=>r.vc_st==="在用");
+   const byWho={};active.forEach(r=>{byWho[r.vc_who]=(byWho[r.vc_who]||0)+1});
+   const dup=Object.keys(byWho).filter(k=>byWho[k]>1);
+   c.push(dup.length?er("同角色多个在用音色："+dup.join("/")+" → 会串音"):ok("每角色唯一在用音色"));
+   const chars=getRows("H").map(r=>r.ch_code);
+   const miss=[...new Set(chars)].filter(x=>x&&!active.some(r=>r.vc_who===x));
+   if(miss.length)c.push(wa("角色未锁音："+miss.join("/")));
+   c.push(active.some(r=>r.vc_who==="旁白")?ok("旁白中性音色已锁"):wa("旁白音色未登记"));
+   return c}},
+
+/* ================= GO5 ================= */
+{id:"Y",stage:5,scope:"ep",name:"音画同步核对",doc:"5.视频剪辑\\音画同步核对表范本.md",rowMode:1,
+ tip:"逐镜头看片填写，全「过」才允许导出。独白镜头必须嘴部全程闭合；音效点误差≤2帧；路线A口型同步≤0.2s（约5帧）。",
+ row:{title:"同步核对",head:"| 镜头号 | 声音类型 | 口型核对 | 音频对齐帧差 | 音效点帧差 | 响度档位 | 结论 | 处理 |",
+   sep:"|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.sy_id)} ${rv(v.sy_kind)} ${rv(v.sy_verdict)}`,
+   line:v=>`| ${rv(v.sy_id)} | ${rv(v.sy_kind)} | ${rv(v.sy_lip)} | ${rv(v.sy_adiff)} | ${rv(v.sy_sdiff)} | ${rv(v.sy_level)} | ${rv(v.sy_verdict)} | ${rv(v.sy_fix)} |`},
+ fields:[
+ {k:"sy_id",label:"镜头号",type:"input",req:1},
+ {k:"sy_kind",label:"声音类型",type:"sel",req:1},
+ {k:"sy_lip",label:"口型核对",type:"sel",req:1},
+ {k:"sy_adiff",label:"音频对齐帧差",type:"input",def:"0"},
+ {k:"sy_sdiff",label:"音效点帧差",type:"input",def:"0"},
+ {k:"sy_level",label:"响度档位",type:"sel"},
+ {k:"sy_verdict",label:"结论",type:"sel",req:1},
+ {k:"sy_fix",label:"处理",type:"sel"},
+ {k:"sy_lufs",label:"全片实测响度(LUFS)",type:"input",full:1,ph:"ffmpeg ebur128 实测，目标 -14"}],
+ checks(){const c=[];const rows=getRows("Y");
+   if(V("sy_kind")==="独白")c.push(V("sy_lip")==="闭嘴正确"?ok("独白镜头嘴部闭合正确"):er("独白镜头口型核对必须为「闭嘴正确」"));
+   const sd=Math.abs(parseFloat(V("sy_sdiff")||"0"));
+   if(V("sy_kind")==="音效点")c.push(sd<=2?ok("音效点帧差 "+sd+" ≤2"):er("音效点帧差 "+sd+" >2 → 剪辑内微调或回GO4重切"));
+   const lip=D.meta.lip||"";
+   if(lip.indexOf("路线A")===0&&V("sy_kind")==="对白"){const ad=Math.abs(parseFloat(V("sy_adiff")||"0"));
+     c.push(ad<=5?ok("路线A口型同步 "+ad+" 帧 ≤5（0.2s）"):er("路线A口型同步 "+ad+" 帧 >5（超0.2s）"));}
+   const lufs=parseFloat(V("sy_lufs"));
+   if(!isNaN(lufs))c.push(Math.abs(lufs+14)<=0.5?ok("全片响度 "+lufs+" LUFS 达标"):er("全片响度 "+lufs+" LUFS ≠ -14±0.5 → loudnorm归一后复测"));
+   else c.push(wa("全片响度未实测（ffmpeg ebur128）"));
+   if(!rows.length)return c;
+   const fail=rows.filter(r=>r.sy_verdict==="不过");
+   const noFix=fail.filter(r=>!r.sy_fix||r.sy_fix==="无需处理");
+   c.push(noFix.length?er(noFix.length+" 项不过但无处理 → 不可导出"):ok(fail.length?fail.length+" 项不过已闭环":"逐镜头全过"));
+   const audio=getRows("L");
+   if(audio.length)c.push(rows.length>=audio.length?ok("核对行数覆盖声音清单"):wa("核对 "+rows.length+" 行 < 声音清单 "+audio.length+" 条"));
+   return c}},
+
+/* ================= GO6 ================= */
+{id:"Z",stage:6,scope:"ep",name:"超分抽检",doc:"6.放大视频\\超分抽检表范本.md",rowMode:1,
+ tip:"顺序不可反：先补帧24→30，后超分。720P→1080P用1.5x+降噪，禁4x硬拉。打斗镜头补帧后逐秒看鬼影/果冻。",
+ row:{title:"抽检记录",head:"| 抽检段 | 类型 | 原规格 | 补帧方式 | 鬼影/果冻 | 超分档位 | 人脸增强 | 伪影 | 结论 | 输出文件 |",
+   sep:"|---|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.up_id)} ${rv(v.up_kind)} ${rv(v.up_verdict)}`,
+   line:v=>`| ${rv(v.up_id)} | ${rv(v.up_kind)} | ${rv(v.up_src)} | ${rv(v.up_interp)} | ${rv(v.up_ghost)} | ${rv(v.up_scale)} | ${rv(v.up_face)} | ${rv(v.up_artifact)} | ${rv(v.up_verdict)} | ${D.meta.ep}_${rv(v.up_v)}_1080p_upscaled.mp4 |`},
+ fields:[
+ {k:"up_id",label:"抽检段（镜头号）",type:"input",req:1},
+ {k:"up_v",label:"片段号",type:"input",def:"V01"},
+ {k:"up_kind",label:"类型",type:"sel",req:1},
+ {k:"up_src",label:"原规格",type:"input",def:"720p/24",req:1},
+ {k:"up_interp",label:"补帧方式",type:"sel",req:1},
+ {k:"up_ghost",label:"补帧后逐秒查",type:"sel",req:1},
+ {k:"up_scale",label:"超分档位",type:"sel",req:1},
+ {k:"up_face",label:"人脸增强",type:"sel",req:1},
+ {k:"up_artifact",label:"伪影检查",type:"sel",req:1},
+ {k:"up_verdict",label:"结论",type:"sel",req:1},
+ {k:"up_fps",label:"输出帧率(ffprobe实测)",type:"input",def:"30"},
+ {k:"up_note",label:"例外原因（不超分时填）",type:"input",full:1}],
+ checks(){const c=[];const rows=getRows("Z");
+   const src=V("up_src")||"";
+   if(/480/.test(src))c.push(er("480P草稿不可超分救 → 回GO3重出720P"));
+   if(V("up_kind")==="特写")c.push(V("up_face")==="开"?ok("特写已开人脸增强"):wa("特写未开人脸增强"));
+   if(V("up_kind")==="远景")c.push(V("up_face")==="关"?ok("远景已关人脸增强（防塑料感）"):wa("远景开人脸增强 → 塑料感风险+耗时"));
+   if(V("up_ghost")&&V("up_ghost")!=="无")c.push(er("补帧有"+V("up_ghost")+" → 降补帧强度或该镜头保留24fps并记例外"));
+   if(V("up_artifact")&&V("up_artifact")!=="无")c.push(V("up_verdict")==="过"?er("有"+V("up_artifact")+"伪影但结论为过 → 必须降档重跑"):ok("伪影已按降档/例外处理"));
+   const fps=V("up_fps");
+   if(fps)c.push(fps==="30"?ok("输出帧率 30fps 统一"):er("输出帧率 "+fps+" ≠ 30 → 全集帧率必须统一"));
+   if(!rows.length)return c;
+   const kinds=[...new Set(rows.map(r=>r.up_kind))];
+   c.push(kinds.length>=3?ok("抽检覆盖 特写/打斗/远景 三类"):wa("抽检只覆盖 "+kinds.join("/")+" → 每集须抽3段（特写/打斗/远景）"));
+   const exc=rows.filter(r=>r.up_verdict==="不超分例外");
+   const noNote=exc.filter(r=>!r.up_note);
+   if(noNote.length)c.push(er(noNote.length+" 个例外未写原因"));
+   const bad=rows.filter(r=>r.up_verdict==="降档重跑");
+   if(bad.length)c.push(wa(bad.length+" 段待降档重跑 → 重跑后回填本表"));
+   return c}},
+
+/* ================= GO7 ================= */
+{id:"AA",stage:7,scope:"ep",name:"发布物料",doc:"7.字幕与发布\\发布与运营SOP.md",
+ tip:"标题3版禁极限词；封面取高潮帧+集数角标不加大字报；标签结构=题材大2+垂直3+剧情2。发布前合规五条全勾。",
+ fields:[
+ {k:"ti_pattern",label:"标题句式",type:"sel",linked:1,full:1,req:1},
+ {k:"ti_fill",label:"句式【】替换词",type:"input"},
+ {k:"ti_alt1",label:"备选标题2",type:"input",full:1,max:20},
+ {k:"ti_alt2",label:"备选标题3",type:"input",full:1,max:20},
+ {k:"cover_style",label:"封面风格",type:"sel",linked:1,full:1,req:1},
+ {k:"cover_frame",label:"封面取帧（高潮帧时间点）",type:"input",ph:"如：第42秒 主角抬眼特写"},
+ {k:"pj_tags",label:"标签（5-8个：大2+垂直3+剧情2）",type:"multi",linked:1,req:1},
+ {k:"pub_intro",label:"简介",type:"input",full:1,max:50,req:1},
+ {k:"pub_platform",label:"发布平台",type:"sel",req:1},
+ {k:"pub_slot",label:"发布时段",type:"sel",req:1},
+ {k:"pub_next",label:"评论区置顶下集预告（一句话）",type:"input",full:1},
+ {k:"sub_font",label:"字幕字体（白名单）",type:"sel",optsInline:["思源黑体","思源宋体","阿里巴巴普惠体","抖音美好体","站酷系列","霞鹜文楷"],req:1},
+ {k:"sub_check",label:"字幕终检",type:"check",
+   optsInline:["无AI残留字幕水印","字体授权截图在档","无错别字专名统一","独白全带（内心）前缀","竖剧避底部20%遮挡区","响度-14LUFS","片头片尾完整","双版本命名规范"],want:8},
+ {k:"pub_check",label:"发布合规自查",type:"check",
+   optsInline:["无AI直出字幕水印LOGO","音乐授权存证在档","标题封面无极限词","涉敏已镜头语言化","原著授权在档","已勾平台AI生成声明"],want:6}],
+ checks(){const c=[];
+   let ti=V("ti_pattern")||"";if(V("ti_fill"))ti=ti.replace(/【[^】]*】/g,V("ti_fill"));
+   const titles=[ti,V("ti_alt1"),V("ti_alt2")].filter(Boolean);
+   c.push(titles.length>=3?ok("标题 3 版齐"):er("标题只有 "+titles.length+" 版，需3版备选"));
+   const long=titles.filter(t=>t.length>20);
+   c.push(long.length?er(long.length+" 版标题超20字"):ok("标题全部 ≤20 字"));
+   const limit=titles.filter(t=>/最|第一|全网爆|唯一|史上/.test(t));
+   c.push(limit.length?er("标题含极限词（最/第一/全网爆…）→ 平台违规"):ok("标题无极限词"));
+   const tags=V("pj_tags")||[];
+   c.push(tags.length>=5&&tags.length<=8?ok("标签 "+tags.length+"/5-8"):er("标签 "+tags.length+" 个，需 5–8"));
+   const intro=V("pub_intro")||"";
+   c.push(intro?intro.length<=50?ok("简介 "+intro.length+"/50 字"):er("简介超字 "+intro.length+"/50"):er("简介未填"));
+   const sc=V("sub_check")||[],pc=V("pub_check")||[];
+   c.push(sc.length===8?ok("字幕终检 8/8 全勾"):er("字幕终检 "+sc.length+"/8"));
+   c.push(pc.length===6?ok("发布合规 6/6 全勾"):er("发布合规 "+pc.length+"/6 → 不可发布"));
+   c.push(V("pub_next")?ok("下集预告已备（发布后10分钟内置顶）"):wa("下集预告未填 → 连播引导缺失"));
+   return c},
+ build(){let ti=V("ti_pattern")||"【　】";if(V("ti_fill"))ti=ti.replace(/【[^】]*】/g,V("ti_fill"));
+   return `## 发布物料 · ${D.meta.proj||"【剧名】"} ${D.meta.ep}
+标题★：${ti}
+标题2：${g("ti_alt1")}
+标题3：${g("ti_alt2")}
+封面：${g("cover_style")}｜取帧：${g("cover_frame")}（高潮帧+集数角标，不加大字报文字）
+标签：${(V("pj_tags")||[]).map(t=>"#"+t).join(" ")||"【　】"}
+简介：${g("pub_intro")}
+平台：${g("pub_platform")}｜时段：${g("pub_slot")}｜合集：全季同合集
+评论区置顶：${g("pub_next")}
+字幕字体：${g("sub_font")}（授权截图存 字体授权\\）
+
+字幕终检：${(V("sub_check")||[]).length}/8　${(V("sub_check")||[]).join("、")||"未勾"}
+发布合规：${(V("pub_check")||[]).length}/6　${(V("pub_check")||[]).join("、")||"未勾"}`}},
+
+{id:"AB",stage:7,scope:"ep",name:"复盘与归因",doc:"7.字幕与发布\\发布记录与复盘表范本.md",rowMode:1,
+ tip:"2h首查钩子，48h终查全指标。归因必须落成具体调整动作并写进下一集 GO1 备注——这是回灌闭环，不做等于白复盘。",
+ row:{title:"复盘记录",head:"| 集 | 平台 | 发布时间 | 2h完播率 | 48h播放 | 点赞率 | 评论率 | 转粉 | 流失峰值 | 信号 | 归因 | 下集调整 |",
+   sep:"|---|---|---|---|---|---|---|---|---|---|---|---|",
+   label:v=>`${rv(v.rv_ep)} 完播${rv(v.rv_2h)}% ${rv(v.rv_signal)}`,
+   line:v=>`| ${rv(v.rv_ep)} | ${rv(v.rv_platform)} | ${rv(v.rv_time)} | ${rv(v.rv_2h)} | ${rv(v.rv_play)} | ${rv(v.rv_like)} | ${rv(v.rv_cmt)} | ${rv(v.rv_fans)} | ${rv(v.rv_peak)} | ${rv(v.rv_signal)} | ${rv(v.rv_cause)} | ${rv(v.rv_action)} |`},
+ fields:[
+ {k:"rv_ep",label:"集",type:"input",def:"E01",req:1},
+ {k:"rv_platform",label:"平台",type:"sel",src:"pub_platform",req:1},
+ {k:"rv_time",label:"发布时间",type:"input",req:1},
+ {k:"rv_2h",label:"2h完播率(%)",type:"input",req:1},
+ {k:"rv_play",label:"48h播放",type:"input",req:1},
+ {k:"rv_like",label:"点赞率(%)",type:"input"},
+ {k:"rv_cmt",label:"评论率(%)",type:"input"},
+ {k:"rv_fans",label:"转粉数",type:"input"},
+ {k:"rv_peak",label:"流失峰值时间点",type:"input",req:1,ph:"第N秒"},
+ {k:"rv_signal",label:"数据信号",type:"sel",req:1},
+ {k:"rv_cause",label:"归因",type:"sel",req:1},
+ {k:"rv_action",label:"下集调整动作",type:"sel",req:1},
+ {k:"rv_detail",label:"调整细节（写进下集GO1备注）",type:"area",full:1,req:1}],
+ checks(){const c=[];const rows=getRows("AB");
+   const peak=parseInt((V("rv_peak")||"").replace(/\D/g,"")||"0",10);
+   if(peak>0&&peak<=3&&V("rv_signal")!=="前3秒流失高")c.push(wa("流失峰值在第"+peak+"秒 → 信号应选「前3秒流失高」"));
+   const map={"前3秒流失高":"钩子弱","中段对话流失高":"节奏拖","点赞高转粉低":"集尾悬念不足/合集引导缺失","完播高播放低":"标题封面点击率问题","连续3集下滑":"题材/对标问题"};
+   const sig=V("rv_signal");
+   if(sig&&V("rv_cause"))c.push(map[sig]===V("rv_cause")?ok("归因与信号匹配"):wa("信号「"+sig+"」的标准归因是「"+map[sig]+"」"));
+   c.push(V("rv_detail")?ok("调整细节已写 → 可回灌下集GO1"):er("调整细节未填 → 回灌闭环断点"));
+   if(!rows.length)return c;
+   const rates=rows.map(r=>parseFloat(r.rv_2h)).filter(n=>!isNaN(n));
+   if(rates.length){const avg=rates.reduce((a,b)=>a+b,0)/rates.length;
+     c.push(ok("平均2h完播率 "+avg.toFixed(1)+"%（"+rates.length+"集）"));}
+   if(rows.length>=3){const last3=rows.slice(-3).map(r=>parseFloat(r.rv_play)||0);
+     if(last3[0]>last3[1]&&last3[1]>last3[2])c.push(er("连续3集播放下滑 → 回GO0复核题材与对标，不硬更"));}
+   const noDetail=rows.filter(r=>!r.rv_detail);
+   if(noDetail.length)c.push(er(noDetail.length+" 集缺调整细节 → 复盘未闭环"));
+   return c}},
+
+/* ================= 季总结 ================= */
+{id:"AC",stage:7,scope:"glob",name:"季总结",doc:"季总结范本.md",
+ tip:"全季收口文档，直接作为下季立项卡输入。不写季总结就开新季 = 白丢一季经验。数据从复盘页签自动汇总。",
+ fields:[
+ {k:"ss_season",label:"季数",type:"input",def:"S1",req:1},
+ {k:"ss_range",label:"周期（起始–完结）",type:"input",req:1},
+ {k:"ss_hours",label:"总工时(h)",type:"input"},
+ {k:"ss_cost",label:"总成本(元)",type:"input"},
+ {k:"ss_income",label:"总收入(元)",type:"input"},
+ {k:"ss_trend",label:"数据趋势",type:"sel"},
+ {k:"ss_best",label:"最佳集及原因",type:"input",full:1},
+ {k:"ss_worst",label:"最差集及原因",type:"input",full:1},
+ {k:"ss_hookwin",label:"钩子有效性结论（举2集对比）",type:"area",full:1,req:1},
+ {k:"ss_rhythm",label:"节奏结论（对话/打斗/情绪戏流失差异）",type:"area",full:1},
+ {k:"ss_genre",label:"题材复核（赛道判断是否成立）",type:"area",full:1,req:1},
+ {k:"ss_memo",label:"观众记忆点（评论高频角色与桥段）",type:"input",full:1},
+ {k:"ss_fail",label:"失败实验（下季不再试）",type:"area",full:1},
+ {k:"ss_reuse",label:"可复用资产",type:"check",
+   optsInline:["角色板","场景板","道具图","BGM动机","角色音色","统一风格句/色调句"],want:6},
+ {k:"ss_nextgenre",label:"下季题材/赛道调整建议",type:"area",full:1,req:1},
+ {k:"ss_nextspec",label:"下季规格变更建议",type:"input",full:1},
+ {k:"ss_nextcost",label:"下季成本与升级建议",type:"input",full:1},
+ {k:"ss_nexthook",label:"下季首集钩子设计要点（3条）",type:"area",full:1,req:1},
+ {k:"ss_archive",label:"归档与备份",type:"check",
+   optsInline:["全部台账已备份","母版双份归档","废片目录保留","问题记录挂起项清零","option_pool.json已导出"],want:5}],
+ checks(){const c=[];const rvrows=getRows("AB");
+   c.push(rvrows.length?ok("复盘数据 "+rvrows.length+" 集可汇总"):er("无复盘数据 → 季总结缺数据支撑"));
+   const cost=parseFloat(V("ss_cost")||"0"),inc=parseFloat(V("ss_income")||"0");
+   if(cost||inc)c.push(inc>cost?ok("本季盈利 "+(inc-cost).toFixed(0)+" 元 → 可触发升级线"):wa("本季亏损 "+(cost-inc).toFixed(0)+" 元 → 对照升级触发线再决定投入"));
+   const ar=V("ss_archive")||[];
+   c.push(ar.length===5?ok("归档备份 5/5 全勾"):er("归档备份 "+ar.length+"/5 → 季末必须清零"));
+   const reuse=V("ss_reuse")||[];
+   c.push(reuse.length?ok("已标 "+reuse.length+" 类可复用资产（下季不重做）"):wa("未标可复用资产 → 下季会重复劳动"));
+   ["ss_hookwin","ss_genre","ss_nextgenre","ss_nexthook"].forEach(k=>{
+     if(!V(k))c.push(er("「"+k.replace("ss_","")+"」未填 → 下季立项输入不完整"));});
+   return c},
+ build(){const rows=getRows("AB");
+   const avg=f=>{const a=rows.map(r=>parseFloat(r[f])).filter(n=>!isNaN(n));return a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1):"【　】"};
+   return `# 季总结 · ${D.meta.proj||"【剧名】"} ${g("ss_season")}
+
+## 一、基本盘
+- 集数：${rows.length||g("pj_eps")}｜周期：${g("ss_range")}
+- 路线：${g("pj_route")}｜画幅：${D.meta.ratio||g("pj_ratio")}｜口型：${D.meta.lip||g("pj_lip")}
+- 总工时：${g("ss_hours")}h｜总成本：${g("ss_cost")}元｜总收入：${g("ss_income")}元
+
+## 二、数据汇总（自动取自复盘页签）
+| 指标 | 全季均值 |
+|---|---|
+| 2h完播率 | ${avg("rv_2h")}% |
+| 48h播放 | ${avg("rv_play")} |
+| 点赞率 | ${avg("rv_like")}% |
+| 评论率 | ${avg("rv_cmt")}% |
+| 转粉数 | ${avg("rv_fans")} |
+- 趋势：${g("ss_trend")}
+- 最佳集：${g("ss_best")}
+- 最差集：${g("ss_worst")}
+
+## 三、内容归因
+1. 钩子有效性：${g("ss_hookwin")}
+2. 节奏：${g("ss_rhythm")}
+3. 题材复核：${g("ss_genre")}
+4. 观众记忆点：${g("ss_memo")}
+5. 失败实验：${g("ss_fail")}
+
+## 四、资产复用清单
+${(V("ss_reuse")||[]).map(x=>"- "+x+" → 下季直接继承").join("\n")||"- 【　】"}
+
+## 五、下季立项输入
+- 题材/赛道：${g("ss_nextgenre")}
+- 规格变更：${g("ss_nextspec")}
+- 成本与升级：${g("ss_nextcost")}
+- 首集钩子要点：${g("ss_nexthook")}
+
+## 六、归档与备份
+${(V("ss_archive")||[]).map(x=>"- [x] "+x).join("\n")||"- [ ] 未完成"}`}}
+];
+
+/* ---------- 内联选项注入 + 字段索引 ---------- */
+const FIELD_INDEX={};
+SECTIONS.forEach(sec=>{
+  sec.fields.forEach(f=>{
+    if(f.optsInline)BUILTIN[f.k]=f.optsInline;
+    (FIELD_INDEX[f.k]=FIELD_INDEX[f.k]||[]).push(sec.id);
+  });
+  if(sec.rowMode&&!sec.build){
+    sec.build=function(){
+      const rows=getRows(this.id);
+      const head=this.row.head,sep=this.row.sep;
+      if(!rows.length){
+        const preview=this.row.line(snapshot(this),0);
+        return (sep?head+"\n"+sep+"\n":"")+preview+"\n\n（以上为当前表单预览；点「加入清单」正式落行）";
+      }
+      const lines=rows.map((r,i)=>this.row.line(r,i));
+      return (sep?head+"\n"+sep+"\n":"")+lines.join("\n\n");
+    };
+  }
+});
+function vlAvg(v){const a=[1,2,3,4,5,6].map(i=>parseFloat(v["vl_d"+i])||0);
+  if(a.some(n=>!n))return "【　】";return (a.reduce((x,y)=>x+y,0)/6).toFixed(2);}
+function vlPass(v){const a=[1,2,3,4,5,6].map(i=>parseFloat(v["vl_d"+i])||0);
+  if(a.some(n=>!n))return false;return (a.reduce((x,y)=>x+y,0)/6)>=4&&Math.min(...a)>2;}
+function ok(t){return{l:"ok",t}}function wa(t){return{l:"w",t}}function er(t){return{l:"e",t}}
+/* ==================================================================
+   状态层 · 持久化 · 组件 · 渲染 · 导出
+   ================================================================== */
+const LSK={pool:"mj_pool_v4",data:"mj_data_v4",ui:"mj_ui_v4"};
+const LEGACY_POOL="mj_option_pool_v2";
+let POOL={},D={meta:{proj:"",genre:"",sub:"",ep:"E01",eps:["E01"],ratio:"",lip:"",theme:"cinema"},glob:{},eps:{},rows:{},gates:{}};
+let UI={sec:"A",q:""};
+let OUT={},editing=null,dragIdx=null;
+
+function load(){
+  try{POOL=JSON.parse(localStorage.getItem(LSK.pool)||"null")||JSON.parse(localStorage.getItem(LEGACY_POOL)||"{}")||{}}catch(e){POOL={}}
+  try{const d=JSON.parse(localStorage.getItem(LSK.data)||"null");if(d&&d.meta)D=Object.assign(D,d)}catch(e){}
+  try{const u=JSON.parse(localStorage.getItem(LSK.ui)||"null");if(u)UI=Object.assign(UI,u)}catch(e){}
+  if(!D.eps[D.meta.ep])D.eps[D.meta.ep]={};
+  if(!D.meta.eps||!D.meta.eps.length)D.meta.eps=["E01"];
+  if(!SECTIONS.some(s=>s.id===UI.sec))UI.sec="A";
+}
+let saveT=null;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{
+  try{localStorage.setItem(LSK.data,JSON.stringify(D));localStorage.setItem(LSK.ui,JSON.stringify(UI));localStorage.setItem(LSK.pool,JSON.stringify(POOL))}
+  catch(e){toast("本地存储写入失败（可能已满）：请用「存档」导出备份","e")}
+},220)}
+function savePool(){try{localStorage.setItem(LSK.pool,JSON.stringify(POOL))}catch(e){}}
+
+/* ---------- 值读写 ---------- */
+function epData(){return D.eps[D.meta.ep]||(D.eps[D.meta.ep]={})}
+function V(k){const v=isGlob(k)?D.glob[k]:epData()[k];return v===undefined?"":v}
+function setV(k,v){if(isGlob(k))D.glob[k]=v;else epData()[k]=v;save()}
+function prevEpData(){const i=D.meta.eps.indexOf(D.meta.ep);return i>0?(D.eps[D.meta.eps[i-1]]||null):null}
+function getRows(id){const scope=SECTIONS.find(s=>s.id===id).scope;
+  const box=scope==="glob"?D.rows:(epData().rows||(epData().rows={}));
+  return box[id]||(box[id]=[])}
+function setRows(id,a){const scope=SECTIONS.find(s=>s.id===id).scope;
+  if(scope==="glob")D.rows[id]=a;else{epData().rows||(epData().rows={});epData().rows[id]=a}save()}
+function snapshot(sec){const o={};sec.fields.forEach(f=>{const v=V(f.k);o[f.k]=Array.isArray(v)?v.slice():v});return o}
+function gateKey(st){return D.meta.ep+"|"+st}
+function gates(st){const k=gateKey(st);return D.gates[k]||(D.gates[k]=[])}
+function setGate(st,i,on){const a=gates(st);const idx=a.indexOf(i);
+  if(on&&idx<0)a.push(i);if(!on&&idx>=0)a.splice(idx,1);save();paintRing();paintGateBar(st)}
+
+/* ---------- 选项池 ---------- */
+function poolKey(k){return LINKED.indexOf(k)>=0?k+"@"+(D.meta.genre||"_"):k}
+function opts(k){
+  if(LINKED.indexOf(k)>=0){
+    if(!D.meta.genre)return (POOL[poolKey(k)]||[]).slice();
+    const b=((POOLSETS[GENRES[D.meta.genre].set]||{})[k]||[]);
+    const c=POOL[poolKey(k)]||[];return b.concat(c.filter(x=>b.indexOf(x)<0));
+  }
+  const b=BUILTIN[k]||[],c=POOL[k]||[];return b.concat(c.filter(x=>b.indexOf(x)<0));
+}
+function addPool(k,v){v=(v||"").trim();if(!v)return null;
+  const key=poolKey(k);if(opts(k).indexOf(v)<0){(POOL[key]=POOL[key]||[]).push(v);savePool();toast("已入池："+v+"（"+(LINKED.indexOf(k)>=0?(D.meta.genre?GENRES[D.meta.genre].name:"未选题材"):"全局")+"）","i")}
+  return v}
+
+/* ---------- DOM 工具 ---------- */
+const $=id=>document.getElementById(id);
+function el(t,c,h){const d=document.createElement(t);if(c)d.className=c;if(h!=null)d.innerHTML=h;return d}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]))}
+function toast(msg,kind){
+  const t=el("div","toast "+(kind||"ok"));
+  t.appendChild(el("i",null,{ok:"✓",w:"!",e:"✕",i:"i"}[kind||"ok"]));
+  t.appendChild(el("span",null,esc(msg)));
+  $("toasts").appendChild(t);
+  setTimeout(()=>{t.classList.add("out");setTimeout(()=>t.remove(),260)},kind==="e"?5200:3000);
+}
+function copyText(t,cb){
+  const done=()=>{cb&&cb();toast("已复制到剪贴板","ok")};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(()=>fallback())}
+  else fallback();
+  function fallback(){const ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";
+    document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done()}catch(e){toast("复制失败，请手动选中文本","e")}ta.remove()}
+}
+function download(name,text,mime){
+  const b=new Blob([text],{type:(mime||"text/plain")+";charset=utf-8"});
+  const u=URL.createObjectURL(b),a=document.createElement("a");
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),1500);
+}
+
+/* ---------- 字段组件 ---------- */
+function fieldMsg(f,wrap){
+  const m=el("div","msg");wrap.appendChild(m);
+  return ()=>{
+    const v=V(f.k);m.className="msg";m.textContent="";
+    if(f.req&&(v===""||v==null||(Array.isArray(v)&&!v.length))){m.className="msg w";m.textContent="必填项未填";return}
+    if(typeof v==="string"&&v){
+      if(f.limitFn){const up=f.limitFn();
+        if(v.length>up){m.className="msg e";m.textContent="超字 "+v.length+"/"+up+" → 需拆句/拆镜头"}
+        else{m.className="msg g";m.textContent="字数 "+v.length+"/"+up+" ✓"}return}
+      if(f.max){if(v.length>f.max){m.className="msg e";m.textContent="超字 "+v.length+"/"+f.max}
+        else{m.className="msg g";m.textContent=v.length+"/"+f.max+" 字"}return}
+    }
+  };
+}
+function selField(f){
+  const key=f.src||f.k;
+  const w=el("div","f"+(f.full?" full":""));
+  const lab=el("label");lab.appendChild(document.createTextNode(f.label));
+  if(f.req)lab.appendChild(el("span","req","*"));
+  if(LINKED.indexOf(key)>=0)lab.appendChild(el("span","lk","联动"));
+  w.appendChild(lab);
+  const s=el("select");s.setAttribute("aria-label",f.label);
+  const orow=el("div","otherrow"),inp=el("input");inp.type="text";inp.placeholder=f.ph||"手填后回车确认，入当前池";
+  const okb=el("button","pri mini","确认入池");
+  const paint=fieldMsg(f,w);
+  function fill(){
+    s.innerHTML="";s.appendChild(el("option",null,"— 请选择 —"));
+    opts(key).forEach(o=>{const op=el("option");op.value=o;op.textContent=o;s.appendChild(op)});
+    const oo=el("option");oo.value="__other__";oo.textContent="＋ 其他（手填入池）";s.appendChild(oo);
+    const cur=V(f.k);
+    if(cur&&opts(key).indexOf(cur)>=0)s.value=cur;else s.selectedIndex=0;
+    s.disabled=LINKED.indexOf(key)>=0&&!D.meta.genre&&!(POOL[poolKey(key)]||[]).length;
+    paint();
+  }
+  fill();
+  okb.onclick=()=>{const v=addPool(key,inp.value);if(v){setV(f.k,v);inp.value="";orow.classList.remove("show");fill();afterChange(f)}};
+  inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();okb.onclick()}};
+  s.onchange=()=>{
+    if(s.value==="__other__"){orow.classList.add("show");inp.focus();s.selectedIndex=0;const cur=V(f.k);if(cur)s.value=cur;return}
+    orow.classList.remove("show");setV(f.k,s.value);
+    if(f.lock){D.meta[f.lock]=s.value;save();paintSpec()}
+    paint();afterChange(f);
+  };
+  orow.appendChild(inp);orow.appendChild(okb);
+  w.appendChild(s);w.appendChild(orow);
+  w._fill=fill;return w;
+}
+function inpField(f){
+  const w=el("div","f"+(f.full?" full":""));
+  const lab=el("label");lab.appendChild(document.createTextNode(f.label));
+  if(f.req)lab.appendChild(el("span","req","*"));
+  w.appendChild(lab);
+  const i=el(f.type==="area"?"textarea":"input");
+  if(f.type!=="area")i.type="text";
+  i.placeholder=f.ph||"";i.setAttribute("aria-label",f.label);
+  const cur=V(f.k);
+  i.value=(cur!==""&&cur!=null)?cur:(f.def||"");
+  if(f.def&&cur===""&&!isGlob(f.k)&&epData()[f.k]===undefined){/* 显示默认但不写入，避免污染 */}
+  const paint=fieldMsg(f,w);
+  i.oninput=()=>{setV(f.k,i.value);
+    i.classList.remove("bad","good");
+    const lim=f.limitFn?f.limitFn():f.max;
+    if(lim)i.classList.add(i.value.length>lim?"bad":"good");
+    paint();afterChange(f,true)};
+  w.appendChild(i);paint();
+  const lim=f.limitFn?f.limitFn():f.max;if(lim)i.classList.add(i.value.length>lim?"bad":"good");
+  return w;
+}
+function multiField(f){
+  const key=f.src||f.k;
+  const w=el("div","f full");
+  const lab=el("label");lab.appendChild(document.createTextNode(f.label+"（可多条）"));
+  if(f.req)lab.appendChild(el("span","req","*"));
+  if(LINKED.indexOf(key)>=0)lab.appendChild(el("span","lk","联动"));
+  w.appendChild(lab);
+  if(!Array.isArray(V(f.k)))setV(f.k,[]);
+  const list=V(f.k);
+  const chips=el("div","chips");
+  const paint=fieldMsg(f,w);
+  function draw(){
+    chips.innerHTML="";
+    if(!list.length)chips.appendChild(el("span","msg","（空）"));
+    list.forEach((v,i)=>{
+      const c=el("div","chip");c.appendChild(el("span",null,esc(v)));
+      const x=el("b",null,"×");x.title="移除";x.setAttribute("role","button");x.tabIndex=0;
+      const rm=()=>{list.splice(i,1);save();draw();paint();afterChange(f)};
+      x.onclick=rm;x.onkeydown=e=>{if(e.key==="Enter")rm()};
+      c.appendChild(x);chips.appendChild(c);
+    });
+  }
+  const row=el("div","addrow"),s=el("select");s.setAttribute("aria-label",f.label+" 从池中选择");
+  function fillS(){s.innerHTML="";s.appendChild(el("option",null,"— 从池中添加 —"));
+    opts(key).forEach(o=>{const op=el("option");op.value=o;op.textContent=o;s.appendChild(op)})}
+  fillS();
+  const b1=el("button","mini","添加所选");
+  b1.onclick=()=>{if(s.value&&list.indexOf(s.value)<0){list.push(s.value);save();draw();paint();afterChange(f);s.selectedIndex=0}};
+  const i=el("input");i.type="text";i.placeholder=f.ph||"新值手填";i.setAttribute("aria-label",f.label+" 手填新值");
+  const b2=el("button","pri mini","新增入池");
+  b2.onclick=()=>{const v=addPool(key,i.value);if(v&&list.indexOf(v)<0){list.push(v);i.value="";save();fillS();draw();paint();afterChange(f)}};
+  i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();b2.onclick()}};
+  row.appendChild(s);row.appendChild(b1);row.appendChild(i);row.appendChild(b2);
+  w.appendChild(row);w.appendChild(chips);draw();paint();
+  w._fill=()=>{fillS();draw();paint()};return w;
+}
+function checkField(f){
+  const key=f.src||f.k;
+  const w=el("div","f full");
+  const lab=el("label");lab.appendChild(document.createTextNode(f.label));
+  const cnt=el("span","cnt");lab.appendChild(cnt);w.appendChild(lab);
+  if(!Array.isArray(V(f.k)))setV(f.k,[]);
+  const box=el("div","exprs");
+  function upd(){const n=V(f.k).length;
+    cnt.textContent=n+(f.want?" / "+f.want:"");
+    cnt.className="cnt "+(f.want?(n===f.want?"ok":(n>f.want?"bad":"mid")):"ok")}
+  function draw(){
+    box.innerHTML="";
+    opts(key).forEach(o=>{
+      const l=el("label");const c=el("input");c.type="checkbox";c.value=o;
+      c.checked=V(f.k).indexOf(o)>=0;if(c.checked)l.classList.add("sel");
+      c.onchange=()=>{const a=V(f.k);
+        if(c.checked){if(a.indexOf(o)<0)a.push(o);l.classList.add("sel")}
+        else{const i=a.indexOf(o);if(i>=0)a.splice(i,1);l.classList.remove("sel")}
+        save();upd();afterChange(f)};
+      l.appendChild(c);l.appendChild(document.createTextNode(o));box.appendChild(l);
+    });
+    upd();
+  }
+  const row=el("div","addrow"),i=el("input");i.type="text";i.placeholder="新选项手填";
+  const b=el("button","pri mini","新增并勾选");
+  b.onclick=()=>{const v=addPool(key,i.value);if(v){const a=V(f.k);if(a.indexOf(v)<0)a.push(v);i.value="";save();draw();afterChange(f)}};
+  i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();b.onclick()}};
+  row.appendChild(i);row.appendChild(b);
+  w.appendChild(box);w.appendChild(row);draw();
+  w._fill=()=>{draw()};return w;
+}
+
+/* ---------- 变更后的连带刷新 ---------- */
+let softT=null;
+function afterChange(f,soft){
+  refreshOut();paintChecks();paintBadges();
+  if(f&&(f.k==="pj_ratio"||f.k==="pj_lip"||f.k==="fb_style"||f.k==="fb_tone"||f.k==="st_verdict"))paintSpec();
+  if(f&&f.k==="pj_name"){D.meta.proj=V("pj_name");$("projName").value=D.meta.proj;save()}
+  if(f&&f.k==="pj_eps"){
+    const n=Math.max(1,Math.min(60,parseInt(V("pj_eps")||"8",10)||8));
+    while(D.meta.eps.length<n)D.meta.eps.push("E"+String(D.meta.eps.length+1).padStart(2,"0"));
+    fillEps();save();
+  }
+  if(soft)return;
+  // 联动字段（秒数/类型）变化时刷新同页签其它字段的字数提示
+  if(f&&(f.k==="sh_sec"||f.k==="sh_say"||f.k==="nw_sec"||f.k==="nw_type")){
+    document.querySelectorAll("#host .f").forEach(n=>{if(n._fill)n._fill()});
+    const sec=SECTIONS.find(s=>s.id===UI.sec);
+    if(sec){const tf=sec.fields.find(x=>x.limitFn);
+      if(tf){const node=document.querySelector('#host [aria-label="'+tf.label+'"]');
+        if(node){const lim=tf.limitFn();node.classList.remove("bad","good");node.classList.add((node.value||"").length>lim?"bad":"good");
+          const msg=node.parentNode.querySelector(".msg");
+          if(msg){const L=(node.value||"").length;msg.className="msg "+(L>lim?"e":"g");msg.textContent=L?(L>lim?"超字 "+L+"/"+lim+" → 需拆句/拆镜头":"字数 "+L+"/"+lim+" ✓"):""}}}}
+  }
+}
+
+/* ---------- 行集 UI ---------- */
+function buildRows(sec,card){
+  const box=el("div","rows");
+  const rh=el("div","rh");
+  rh.appendChild(el("h3",null,esc(sec.row.title)));
+  const n=el("span","n");rh.appendChild(n);
+  rh.appendChild(el("span","sp"));
+  const add=el("button","pri mini","＋ 加入清单");
+  const upd=el("button","mini","更新选中行");upd.style.display="none";
+  const cancel=el("button","mini gh","取消编辑");cancel.style.display="none";
+  const clr=el("button","mini gh danger","清空清单");
+  rh.appendChild(add);rh.appendChild(upd);rh.appendChild(cancel);rh.appendChild(clr);
+  box.appendChild(rh);
+  const list=el("div","rlist");box.appendChild(list);
+  const tip=el("div","tip","拖动行可排序；点行内「改」把该行读回表单修改。清单行才是正式产出，表单只是编辑器。");
+  box.appendChild(tip);
+
+  function paintList(){
+    const rows=getRows(sec.id);
+    n.textContent=rows.length+" 行";
+    list.innerHTML="";
+    if(!rows.length){list.appendChild(el("div","empty","清单为空 —— 填好上方表单后点「＋ 加入清单」"));return}
+    rows.forEach((r,i)=>{
+      const it=el("div","ritem");it.draggable=true;it.dataset.i=i;
+      it.appendChild(el("span","idx",String(i+1).padStart(2,"0")));
+      it.appendChild(el("span","txt",esc(sec.row.label(r,i))));
+      const acts=el("div","acts");
+      const e1=el("button","mini gh","改");e1.title="读回表单编辑";
+      e1.onclick=()=>{loadRow(sec,r,i);paintList()};
+      const e2=el("button","mini gh","↑");e2.title="上移";e2.disabled=i===0;
+      e2.onclick=()=>{const a=getRows(sec.id);const t=a[i-1];a[i-1]=a[i];a[i]=t;setRows(sec.id,a);paintList();refreshOut();paintChecks()};
+      const e3=el("button","mini gh","↓");e3.title="下移";e3.disabled=i===rows.length-1;
+      e3.onclick=()=>{const a=getRows(sec.id);const t=a[i+1];a[i+1]=a[i];a[i]=t;setRows(sec.id,a);paintList();refreshOut();paintChecks()};
+      const e4=el("button","mini gh danger","删");e4.title="删除该行";
+      e4.onclick=()=>{const a=getRows(sec.id);const rm=a.splice(i,1)[0];setRows(sec.id,a);
+        if(editing&&editing.sec===sec.id&&editing.i===i)exitEdit();
+        paintList();refreshOut();paintChecks();paintBadges();
+        undoToast("已删除 1 行："+sec.row.label(rm,i),()=>{const b=getRows(sec.id);b.splice(Math.min(i,b.length),0,rm);setRows(sec.id,b);paintList();refreshOut();paintChecks();paintBadges()})};
+      acts.appendChild(e1);acts.appendChild(e2);acts.appendChild(e3);acts.appendChild(e4);
+      it.appendChild(acts);
+      it.addEventListener("dragstart",ev=>{dragIdx=i;it.classList.add("drag");ev.dataTransfer.effectAllowed="move";try{ev.dataTransfer.setData("text/plain",String(i))}catch(e){}});
+      it.addEventListener("dragend",()=>{it.classList.remove("drag");dragIdx=null;list.querySelectorAll(".over").forEach(x=>x.classList.remove("over"))});
+      it.addEventListener("dragover",ev=>{ev.preventDefault();it.classList.add("over")});
+      it.addEventListener("dragleave",()=>it.classList.remove("over"));
+      it.addEventListener("drop",ev=>{ev.preventDefault();it.classList.remove("over");
+        if(dragIdx===null||dragIdx===i)return;
+        const a=getRows(sec.id);const m=a.splice(dragIdx,1)[0];a.splice(i,0,m);setRows(sec.id,a);
+        dragIdx=null;paintList();refreshOut();paintChecks()});
+      list.appendChild(it);
+    });
+  }
+  function loadRow(s,r,i){
+    s.fields.forEach(f=>{const v=r[f.k];setV(f.k,Array.isArray(v)?v.slice():(v===undefined?"":v))});
+    editing={sec:s.id,i};
+    add.style.display="none";upd.style.display="";cancel.style.display="";
+    render(UI.sec,true);
+    toast("已读回第 "+(i+1)+" 行，修改后点「更新选中行」","i");
+  }
+  function exitEdit(){editing=null;add.style.display="";upd.style.display="none";cancel.style.display="none"}
+  add.onclick=()=>{
+    const miss=sec.fields.filter(f=>f.req&&!String(V(f.k)||"").length).map(f=>f.label);
+    if(miss.length){toast("必填未填："+miss.slice(0,3).join("、"),"w");return}
+    const a=getRows(sec.id);a.push(snapshot(sec));setRows(sec.id,a);
+    paintList();refreshOut();paintChecks();paintBadges();
+    toast("已加入清单（"+a.length+" 行）","ok");
+    const idf=sec.fields.find(f=>/_no$|_id$|^sh_no$|^sl_id$/.test(f.k));
+    if(idf){const cur=String(V(idf.k)||"");const m=cur.match(/^(.*?)(\d+)$/);
+      if(m){setV(idf.k,m[1]+String(parseInt(m[2],10)+1).padStart(m[2].length,"0"));
+        const node=document.querySelector('#host [aria-label="'+idf.label+'"]');if(node)node.value=V(idf.k)}}
+  };
+  upd.onclick=()=>{
+    if(!editing||editing.sec!==sec.id)return;
+    const a=getRows(sec.id);a[editing.i]=snapshot(sec);setRows(sec.id,a);
+    exitEdit();paintList();refreshOut();paintChecks();paintBadges();toast("已更新该行","ok");
+  };
+  cancel.onclick=()=>{exitEdit();toast("已取消编辑","i")};
+  clr.onclick=()=>{
+    const a=getRows(sec.id);if(!a.length)return;
+    const backup=a.slice();setRows(sec.id,[]);exitEdit();paintList();refreshOut();paintChecks();paintBadges();
+    undoToast("已清空 "+backup.length+" 行",()=>{setRows(sec.id,backup);paintList();refreshOut();paintChecks();paintBadges()});
+  };
+  card.appendChild(box);
+  sec._paintList=paintList;
+  paintList();
+  if(editing&&editing.sec===sec.id){add.style.display="none";upd.style.display="";cancel.style.display=""}
+}
+function undoToast(msg,fn){
+  const t=el("div","toast w");
+  t.appendChild(el("i",null,"!"));
+  const s=el("span",null,esc(msg));t.appendChild(s);
+  const b=el("button","mini","撤销");b.style.marginLeft="8px";
+  b.onclick=()=>{fn();t.remove();toast("已撤销","ok")};
+  t.appendChild(b);$("toasts").appendChild(t);
+  setTimeout(()=>{if(t.parentNode){t.classList.add("out");setTimeout(()=>t.remove(),260)}},7000);
+}
+
+/* ---------- 页签渲染 ---------- */
+function stageOf(sec){return STAGES[sec.stage]}
+function buildSection(sec){
+  const st=stageOf(sec);
+  const card=el("div","card");card.style.setProperty("--gc",st.color);
+  const h=el("h2");h.appendChild(el("span","n",sec.id));h.appendChild(document.createTextNode(sec.name));
+  const sc=el("span","lk");sc.textContent=sec.scope==="glob"?"全剧唯一":"分集 · "+D.meta.ep;
+  sc.style.marginLeft="auto";h.appendChild(sc);
+  card.appendChild(h);
+  card.appendChild(el("div","tip",esc(sec.tip||"")+(sec.doc?'<br>对应范本：<code>'+esc(sec.doc)+'</code>':"")));
+  const grid=el("div","grid");
+  sec.fields.forEach(f=>{
+    grid.appendChild(f.type==="sel"?selField(f):f.type==="multi"?multiField(f):f.type==="check"?checkField(f):inpField(f));
+  });
+  card.appendChild(grid);
+  if(sec.rowMode)buildRows(sec,card);
+  return card;
+}
+function buildMonitor(sec){
+  const st=stageOf(sec);
+  const mon=el("div","mon");mon.style.setProperty("--gc",st.color);
+  const c=el("div","mcard");
+  const mh=el("div","mh");
+  mh.appendChild(el("span","dot"));
+  mh.appendChild(el("h3",null,"输出监视器"));
+  const ln=el("span","ln");mh.appendChild(ln);
+  c.appendChild(mh);
+  const mb=el("div","mbody");const pre=el("pre");mb.appendChild(pre);c.appendChild(mb);
+  const bar=el("div","mbar");
+  const cp=el("button","pri mini","复制文本");
+  const dl=el("button","mini","下载 .md");
+  const ap=el("button","mini cy","追加到交付包");
+  const stt=el("span","st");
+  cp.onclick=()=>copyText(OUT[sec.id]||"",()=>{stt.textContent="已复制 "+new Date().toLocaleTimeString()});
+  dl.onclick=()=>{download(fileName(sec),OUT[sec.id]||"","text/markdown");toast("已下载 "+fileName(sec),"ok")};
+  ap.onclick=()=>{BUNDLE[sec.id]=OUT[sec.id]||"";toast("已追加「"+sec.name+"」到交付包（共 "+Object.keys(BUNDLE).length+" 段）","ok");paintBundleBtn()};
+  bar.appendChild(cp);bar.appendChild(dl);bar.appendChild(ap);bar.appendChild(stt);
+  c.appendChild(bar);
+  const ck=el("div","checks");
+  ck.appendChild(el("h4",null,"实时校验"));
+  const cbox=el("div");ck.appendChild(cbox);
+  c.appendChild(ck);
+  mon.appendChild(c);
+  sec._pre=pre;sec._ln=ln;sec._cbox=cbox;
+  return mon;
+}
+function fileName(sec){
+  const p=(D.meta.proj||"未命名").replace(/[\\/:*?"<>|]/g,"_");
+  return sec.scope==="glob"?`${sec.name}_${p}.md`:`${sec.name}_${p}_${D.meta.ep}.md`;
+}
+let BUNDLE={};
+function paintBundleBtn(){
+  const n=Object.keys(BUNDLE).length;
+  const b=$("btnBundle");const l=b.querySelector(".lbl");
+  if(l)l.textContent=n?"交付包 "+n:"导出交付包";
+}
+function buildGate(sec){
+  const st=stageOf(sec);
+  const card=el("div","card gate");card.style.setProperty("--gc",st.color);
+  const h=el("div","gh2");
+  h.appendChild(el("h2",null,"🚪 "+st.name+" 出门门槛"));
+  const pct=el("span","pct");h.appendChild(pct);
+  card.appendChild(h);
+  const bar=el("div","bar");const fill=el("i");bar.appendChild(fill);card.appendChild(bar);
+  const items=el("div","gitems");
+  st.gates.forEach((t,i)=>{
+    const l=el("label","gitem");
+    const c=el("input");c.type="checkbox";c.checked=gates(sec.stage).indexOf(i)>=0;
+    if(c.checked)l.classList.add("done");
+    c.onchange=()=>{setGate(sec.stage,i,c.checked);l.classList.toggle("done",c.checked);
+      if(gates(sec.stage).length===st.gates.length)toast(st.name+" 门禁全过 → 可进入下一阶段","ok")};
+    l.appendChild(c);l.appendChild(el("span","bx","✓"));l.appendChild(el("span",null,esc(t)));
+    items.appendChild(l);
+  });
+  card.appendChild(items);
+  const ops=el("div","addrow");ops.style.marginTop="12px";
+  const all=el("button","mini","全勾（确认已全部完成）");
+  all.onclick=()=>{D.gates[gateKey(sec.stage)]=st.gates.map((_,i)=>i);save();render(UI.sec,true);paintRing();toast(st.name+" 门禁已全勾","ok")};
+  const none=el("button","mini gh","全不勾");
+  none.onclick=()=>{D.gates[gateKey(sec.stage)]=[];save();render(UI.sec,true);paintRing()};
+  const cp=el("button","mini gh","复制门禁清单");
+  cp.onclick=()=>{const a=gates(sec.stage);
+    copyText("## "+st.name+" 出门门槛（"+D.meta.ep+"）\n"+st.gates.map((t,i)=>`- [${a.indexOf(i)>=0?"x":" "}] ${t}`).join("\n"))};
+  ops.appendChild(all);ops.appendChild(none);ops.appendChild(cp);
+  card.appendChild(ops);
+  sec._gatePct=pct;sec._gateFill=fill;
+  paintGateBar(sec.stage);
+  return card;
+}
+function paintGateBar(st){
+  const sec=SECTIONS.find(s=>s.id===UI.sec);if(!sec||!sec._gatePct)return;
+  const total=STAGES[st].gates.length,done=gates(st).length;
+  sec._gatePct.textContent=done+"/"+total;
+  sec._gateFill.style.width=(total?done/total*100:0)+"%";
+}
+function paintChecks(){
+  const sec=SECTIONS.find(s=>s.id===UI.sec);if(!sec||!sec._cbox)return;
+  let list=[];
+  try{list=sec.checks?sec.checks():[]}catch(e){list=[er("校验异常："+e.message)]}
+  sec._cbox.innerHTML="";
+  if(!list.length)sec._cbox.appendChild(el("div","vrow","填写字段后此处显示实时校验"));
+  list.forEach(c=>{
+    const r=el("div","vrow "+c.l);
+    r.appendChild(el("i",null,{ok:"✓",w:"!",e:"✕"}[c.l]));
+    r.appendChild(el("span",null,esc(c.t)));
+    sec._cbox.appendChild(r);
+  });
+}
+function refreshOut(){
+  SECTIONS.forEach(sec=>{
+    let t="";
+    try{t=sec.build?sec.build():""}catch(e){t="生成异常："+e.message}
+    OUT[sec.id]=t;
+    if(sec._pre){sec._pre.textContent=t;
+      if(sec._ln)sec._ln.textContent=t.split("\n").length+" 行 · "+t.length+" 字"}
+  });
+}
+function filledCount(sec){
+  let n=0;sec.fields.forEach(f=>{const v=V(f.k);if(Array.isArray(v)?v.length:String(v||"").length)n++});
+  if(sec.rowMode)n+=getRows(sec.id).length?sec.fields.length:0;
+  return n;
+}
+function paintBadges(){
+  document.querySelectorAll("#nav .tab").forEach(b=>{
+    const sec=SECTIONS.find(s=>s.id===b.dataset.id);if(!sec)return;
+    const badge=b.querySelector(".badge");
+    const n=filledCount(sec),total=sec.fields.length;
+    const rows=sec.rowMode?getRows(sec.id).length:0;
+    badge.textContent=sec.rowMode?(rows?rows+"行":n+"/"+total):n+"/"+total;
+    badge.className="badge"+(n>=total?" full":(n?" has":""));
+  });
+}
+function paintRing(){
+  let done=0,total=0;
+  STAGES.forEach(st=>{total+=st.gates.length;done+=gates(st.id).length});
+  const pct=total?Math.round(done/total*100):0;
+  $("ringPct").textContent=pct+"%";
+  $("ringTxt").textContent="门禁 "+done+"/"+total;
+  const C=2*Math.PI*16;
+  $("ringArc").style.strokeDashoffset=String(C*(1-pct/100));
+  $("ringArc").setAttribute("stroke",pct>=100?"var(--ok)":pct>=50?"var(--key)":"var(--rim)");
+}
+function renderNav(){
+  const nav=$("nav");nav.innerHTML="";
+  const q=(UI.q||"").trim().toLowerCase();
+  STAGES.forEach(st=>{
+    const secs=SECTIONS.filter(s=>s.stage===st.id).filter(s=>{
+      if(!q)return true;
+      if(s.name.toLowerCase().includes(q)||s.id.toLowerCase()===q)return true;
+      return s.fields.some(f=>f.label.toLowerCase().includes(q)||f.k.toLowerCase().includes(q));
+    });
+    if(!secs.length)return;
+    const g=el("div","grp");g.style.setProperty("--gc",st.color);
+    const gh=el("div","gh");gh.appendChild(el("i"));gh.appendChild(document.createTextNode(st.name));
+    const dn=gates(st.id).length;
+    gh.appendChild(el("b",null,dn+"/"+st.gates.length));
+    g.appendChild(gh);
+    secs.forEach(sec=>{
+      const b=el("button","tab"+(sec.id===UI.sec?" on":""));
+      b.dataset.id=sec.id;b.style.setProperty("--gc",st.color);
+      b.appendChild(el("span","tn",esc(sec.name)));
+      b.appendChild(el("span","badge","0"));
+      b.onclick=()=>{UI.sec=sec.id;editing=null;save();render(sec.id);
+        if(window.innerWidth<=860)toggleSide(false);
+        window.scrollTo({top:0,behavior:"smooth"})};
+      g.appendChild(b);
+    });
+    nav.appendChild(g);
+  });
+  if(!nav.children.length)nav.appendChild(el("div","empty","没有匹配的页签或字段"));
+  paintBadges();
+}
+function render(id,keepScroll){
+  const sec=SECTIONS.find(s=>s.id===id)||SECTIONS[0];
+  UI.sec=sec.id;save();
+  const st=stageOf(sec);
+  const host=$("host");host.innerHTML="";
+  const crumb=el("div","crumb");crumb.style.setProperty("--gc",st.color);
+  crumb.appendChild(el("b",null,st.name));
+  crumb.appendChild(el("span","sep","›"));
+  crumb.appendChild(el("span",null,esc(sec.name)));
+  crumb.appendChild(el("span","sep","·"));
+  crumb.appendChild(el("span",null,sec.scope==="glob"?"全剧唯一":D.meta.ep));
+  if(sec.doc)crumb.appendChild(el("span","doc",esc(sec.doc)));
+  host.appendChild(crumb);
+  if(LINKED.some(k=>sec.fields.some(f=>(f.src||f.k)===k))&&!D.meta.genre){
+    host.appendChild(el("div","notice","<b>先选题材大类</b>：本页含联动字段，顶部「题材大类」选定后才会出现对应视觉族选项（古装池无西服、玄幻池无键盘声、年代池无全息）。"));
+  }
+  prefillEditor(sec);
+  const cols=el("div","cols");
+  const left=el("div");
+  left.appendChild(buildSection(sec));
+  left.appendChild(buildGate(sec));
+  cols.appendChild(left);
+  cols.appendChild(buildMonitor(sec));
+  host.appendChild(cols);
+  renderNav();refreshOut();paintChecks();paintRing();paintSpec();
+  if(!keepScroll)window.scrollTo({top:0});
+}
+
+/* ---------- 顶部规格条 ---------- */
+function fillGenres(){
+  const s=$("gSel");s.innerHTML="";s.appendChild(el("option",null,"— 选择大类 —"));
+  Object.keys(GENRES).forEach(id=>{const o=el("option");o.value=id;o.textContent=GENRES[id].name;s.appendChild(o)});
+  s.value=D.meta.genre||"";
+  fillSubs();
+}
+function fillSubs(){
+  const s=$("sSel");s.innerHTML="";s.appendChild(el("option",null,"— 选择子题材 —"));
+  if(D.meta.genre)GENRES[D.meta.genre].subs.forEach(x=>{const o=el("option");o.value=x;o.textContent=x;s.appendChild(o)});
+  s.value=D.meta.sub||"";s.disabled=!D.meta.genre;
+}
+function fillEps(){
+  const s=$("epSel");s.innerHTML="";
+  D.meta.eps.forEach(e=>{const o=el("option");o.value=e;o.textContent=e;s.appendChild(o)});
+  if(D.meta.eps.indexOf(D.meta.ep)<0)D.meta.ep=D.meta.eps[0];
+  s.value=D.meta.ep;
+}
+function fillLocks(){
+  const r=$("lockRatio");r.innerHTML="";r.appendChild(el("option",null,"未锁定"));
+  BUILTIN.pj_ratio.forEach(x=>{const o=el("option");o.value=x;o.textContent=x;r.appendChild(o)});
+  r.value=D.meta.ratio||"";
+  const l=$("lockLip");l.innerHTML="";l.appendChild(el("option",null,"未锁定"));
+  BUILTIN.pj_lip.forEach(x=>{const o=el("option");o.value=x;o.textContent=x;l.appendChild(o)});
+  l.value=D.meta.lip||"";
+}
+function paintSpec(){
+  fillLocks();
+  const p=$("pillStyle");
+  const has=!!V("fb_style"),verified=V("st_verdict")==="同源（可定稿）";
+  if(has&&verified){p.className="lockpill set";p.textContent="✓ 风格句已定稿";p.title=V("fb_style")}
+  else if(has){p.className="lockpill";p.textContent="风格句待实测";p.title="已选风格句，但双图同源实测未通过——到「风格句定稿」页签完成实测"}
+  else{p.className="lockpill";p.textContent="风格句未定";p.title="到「风格句定稿」页签做双图同源实测后定稿"}
+  $("projName").value=D.meta.proj||V("pj_name")||"";
+}
+/* 表单编辑器预填：行集页签打开时，若已有清单行则载入最后一行，
+   保证「表单=当前编辑对象」与清单不脱节（也便于接着往下加行）。 */
+function prefillEditor(sec){
+  if(!sec.rowMode)return;
+  if(editing&&editing.sec===sec.id)return;
+  const rows=getRows(sec.id);
+  if(!rows.length)return;
+  const last=rows[rows.length-1];
+  sec.fields.forEach(f=>{
+    const cur=V(f.k);
+    if(Array.isArray(cur)?cur.length:String(cur||"").length)return; // 已有输入不覆盖
+    const v=last[f.k];
+    if(v!==undefined)setV(f.k,Array.isArray(v)?v.slice():v);
+  });
+}
+
+/* ---------- 导出 ---------- */
+function bundleAll(){
+  const p=D.meta.proj||"未命名剧";
+  const parts=[`# ${p} · 制片交付包`,`> 生成时间：${new Date().toLocaleString()}　题材：${D.meta.genre?GENRES[D.meta.genre].name:"未选"} / ${D.meta.sub||"未选"}`,
+    `> 画幅锁：${D.meta.ratio||"未锁"}　口型锁：${D.meta.lip||"未锁"}　当前集：${D.meta.ep}`,
+    `> 门禁完成度：${$("ringPct").textContent}（${$("ringTxt").textContent}）`,""];
+  parts.push("## 门禁总览\n");
+  STAGES.forEach(st=>{const a=gates(st.id);
+    parts.push(`### ${st.name}　${a.length}/${st.gates.length}`);
+    st.gates.forEach((t,i)=>parts.push(`- [${a.indexOf(i)>=0?"x":" "}] ${t}`));parts.push("")});
+  const extra=Object.keys(BUNDLE);
+  if(extra.length){parts.push("\n---\n\n# 手动追加段\n");
+    extra.forEach(id=>{const s=SECTIONS.find(x=>x.id===id);parts.push(`## ${s?s.name:id}\n\n${BUNDLE[id]}\n`)});}
+  parts.push("\n---\n\n# 全剧级页签\n");
+  SECTIONS.filter(s=>s.scope==="glob").forEach(s=>{parts.push(`## ${s.name}\n\n${OUT[s.id]||""}\n`)});
+  parts.push("\n---\n\n# 分集页签\n");
+  D.meta.eps.forEach(ep=>{
+    const saved=D.meta.ep;D.meta.ep=ep;
+    parts.push(`\n# ${ep}\n`);
+    SECTIONS.filter(s=>s.scope==="ep").forEach(s=>{
+      let t="";try{t=s.build()}catch(e){t=""}
+      const rows=s.rowMode?getRows(s.id):null;
+      if(s.rowMode&&(!rows||!rows.length))return;
+      if(!s.rowMode&&!filledCount(s))return;
+      parts.push(`## ${s.name}\n\n${t}\n`);
+    });
+    D.meta.ep=saved;
+  });
+  return parts.join("\n");
+}
+function exportProject(){
+  const payload={_fmt:"mj_studio_v4",_at:new Date().toISOString(),meta:D.meta,glob:D.glob,eps:D.eps,rows:D.rows,gates:D.gates,pool:POOL};
+  download(`制片台存档_${(D.meta.proj||"未命名").replace(/[\\/:*?"<>|]/g,"_")}_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(payload,null,2),"application/json");
+  toast("项目存档已导出（含选项池/行集/门禁）","ok");
+}
+function importProject(file){
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const j=JSON.parse(r.result);
+      if(j._fmt!=="mj_studio_v4"&&!j.meta)throw new Error("不是制片台 v4 存档");
+      D.meta=Object.assign(D.meta,j.meta||{});
+      D.glob=j.glob||{};D.eps=j.eps||{};D.rows=j.rows||{};D.gates=j.gates||{};
+      if(j.pool)Object.keys(j.pool).forEach(k=>{const a=POOL[k]||(POOL[k]=[]);(j.pool[k]||[]).forEach(v=>{if(a.indexOf(v)<0)a.push(v)})});
+      if(!D.eps[D.meta.ep])D.meta.ep=(D.meta.eps&&D.meta.eps[0])||"E01";
+      save();savePool();fillGenres();fillEps();paintSpec();applyTheme();render(UI.sec);
+      toast("存档已载入："+(D.meta.proj||"未命名"),"ok");
+    }catch(e){toast("载入失败："+e.message,"e")}
+  };
+  r.readAsText(file);
+}
+function exportPool(){download("option_pool.json",JSON.stringify(POOL,null,2),"application/json");toast("选项池已导出（存项目根随备份）","ok")}
+function importPool(file){
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const j=JSON.parse(r.result);let n=0;
+    Object.keys(j).forEach(k=>{if(!Array.isArray(j[k]))return;const a=POOL[k]||(POOL[k]=[]);
+      j[k].forEach(v=>{if(typeof v==="string"&&a.indexOf(v)<0){a.push(v);n++}})});
+    savePool();render(UI.sec,true);toast("选项池合并完成，新增 "+n+" 项","ok");
+  }catch(e){toast("JSON 解析失败："+e.message,"e")}};
+  r.readAsText(file);
+}
+
+/* ---------- 弹窗 ---------- */
+function openModal(title,html){
+  const m=$("modal");m.innerHTML="";
+  const h=el("div","mh2");h.appendChild(el("h3",null,esc(title)));
+  const x=el("button","mini gh","关闭 ✕");x.onclick=closeModal;h.appendChild(x);
+  m.appendChild(h);
+  const b=el("div","mb");b.innerHTML=html;m.appendChild(b);
+  $("scrim").classList.add("on");
+  x.focus();
+}
+function closeModal(){$("scrim").classList.remove("on")}
+function helpModal(){
+  openModal("使用说明 · 短剧制片台 v4",`
+<h4>这是什么</h4>
+<p>把 <b>GO0–GO7 全流程 29 张范本表</b>做成可点选、可校验、可核销的制片控制台。左侧按阶段分组，中间填表，右侧实时生成可直接粘进范本文件的 Markdown，并给出硬规则校验。</p>
+<h4>三层数据</h4>
+<ul>
+<li><b>全剧唯一</b>（立项卡/风格句/角色设定/资产台账/音色台账/季总结）：改一次全剧生效。</li>
+<li><b>分集独立</b>（叙事设计/剧本场景/分镜/镜头看板/质检/复盘…）：顶部切集号即切一整套数据。</li>
+<li><b>选项池</b>：内置 8 套视觉族 + 2 套合并族，随题材大类联动；手填「其他」只入当前大类池，不污染其他题材。</li>
+</ul>
+<h4>行集页签怎么用</h4>
+<p>表单是<b>编辑器</b>，清单才是<b>产出</b>：填好 → 点「＋ 加入清单」落一行 → 可拖动排序、点「改」读回表单修改、删行有 7 秒撤销。序号类字段落行后自动 +1。</p>
+<h4>实时校验（右侧监视器下方）</h4>
+<p>不是装饰，是真规则：台词字数上限、10 秒片段镜头数与时长数学、参考图编号连续性、VLM 均分≥4 且无单维≤2、兜底≤2 镜头、独白必须无口型、画幅/口型与立项锁一致、门禁完成度…</p>
+<div class="flow"><span>✓ 合规</span><span>! 提醒</span><span>✕ 阻断</span></div>
+<h4>门禁核销</h4>
+<p>每个页签底部是所属阶段的出门门槛清单，勾选状态<b>按集保存</b>，顶部环形进度是全剧汇总。全勾才算该阶段可出门。</p>
+<h4>导出</h4>
+<ul>
+<li><b>复制文本 / 下载 .md</b>：当前页签产物，直接粘进对应范本文件。</li>
+<li><b>追加到交付包</b>：把满意的段落攒起来。</li>
+<li><b>导出交付包</b>：门禁总览 + 全剧页签 + 所有分集页签，一个 Markdown 全量交付。</li>
+<li><b>存档</b>：项目 JSON（含选项池/行集/门禁），换机导入即恢复。</li>
+</ul>
+<h4>快捷键</h4>
+<p><kbd>Ctrl</kbd>+<kbd>K</kbd> 搜索页签与字段 · <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 上下页签 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 复制当前输出 · <kbd>Esc</kbd> 关弹窗</p>
+<h4>与范本库的对应</h4>
+<p>每个页签标题下方标注了对应范本文件路径。工具只负责<b>生成文本与校验</b>，最终仍按各范本的验收清单人工把关——尤其是画面质量、口型、剧情还原这些机器判不了的项。</p>
+`);
+}
+function projectModal(){
+  const nRows=Object.keys(D.rows).reduce((a,k)=>a+D.rows[k].length,0)
+    +Object.keys(D.eps).reduce((a,e)=>a+Object.keys(D.eps[e].rows||{}).reduce((b,k)=>b+D.eps[e].rows[k].length,0),0);
+  openModal("项目存档与选项池",`
+<h4>当前项目</h4>
+<table>
+<tr><th>剧名</th><td>${esc(D.meta.proj||"未命名")}</td></tr>
+<tr><th>题材</th><td>${D.meta.genre?GENRES[D.meta.genre].name:"未选"} / ${esc(D.meta.sub||"未选")}</td></tr>
+<tr><th>集数</th><td>${D.meta.eps.join("、")}</td></tr>
+<tr><th>画幅锁 / 口型锁</th><td>${esc(D.meta.ratio||"未锁")} / ${esc(D.meta.lip||"未锁")}</td></tr>
+<tr><th>清单总行数</th><td>${nRows}</td></tr>
+<tr><th>自录选项</th><td>${Object.keys(POOL).reduce((a,k)=>a+POOL[k].length,0)} 项（${Object.keys(POOL).length} 个池）</td></tr>
+<tr><th>门禁完成度</th><td>${$("ringPct").textContent}（${$("ringTxt").textContent}）</td></tr>
+</table>
+<h4>项目存档（推荐：换机/备份用这个）</h4>
+<p>含全部页签值、清单行、门禁勾选、选项池、集数与锁定项。</p>
+<div class="addrow"><button class="pri" id="mExpProj">导出项目存档 .json</button><button id="mImpProj">导入项目存档</button></div>
+<h4>选项池（只含手填选项，与旧版 v2/v3 兼容）</h4>
+<p>导出 <code>option_pool.json</code> 存项目根随备份；导入为<b>合并</b>不覆盖。</p>
+<div class="addrow"><button id="mExpPool">导出选项池</button><button id="mImpPool">导入选项池</button><button class="danger" id="mResetPool">清空自录池</button></div>
+<h4>危险操作</h4>
+<div class="addrow"><button class="danger" id="mResetEp">清空当前集（${esc(D.meta.ep)}）数据</button><button class="danger" id="mResetAll">重置整个项目</button></div>
+`);
+  $("mExpProj").onclick=exportProject;
+  $("mImpProj").onclick=()=>$("impProj").click();
+  $("mExpPool").onclick=exportPool;
+  $("mImpPool").onclick=()=>$("impPool").click();
+  $("mResetPool").onclick=()=>{if(confirm("清空全部自录选项池？内置默认不受影响。")){POOL={};savePool();render(UI.sec,true);closeModal();toast("自录池已清空","ok")}};
+  $("mResetEp").onclick=()=>{if(confirm("清空 "+D.meta.ep+" 的全部分集数据与门禁？全剧级数据不受影响。")){
+    const bak=JSON.stringify(D.eps[D.meta.ep]||{});
+    D.eps[D.meta.ep]={};Object.keys(D.gates).forEach(k=>{if(k.indexOf(D.meta.ep+"|")===0)delete D.gates[k]});
+    save();render(UI.sec);closeModal();
+    undoToast("已清空 "+D.meta.ep,()=>{D.eps[D.meta.ep]=JSON.parse(bak);save();render(UI.sec,true)});
+  }};
+  $("mResetAll").onclick=()=>{if(confirm("重置整个项目？所有页签值、清单、门禁将清空（选项池保留）。建议先导出存档。")){
+    D.glob={};D.eps={};D.rows={};D.gates={};D.meta.ep="E01";D.meta.eps=["E01"];D.meta.proj="";D.meta.ratio="";D.meta.lip="";
+    D.eps.E01={};BUNDLE={};save();fillEps();paintSpec();paintBundleBtn();render("A");closeModal();toast("项目已重置","ok");
+  }};
+}
+function applyTheme(){
+  document.documentElement.setAttribute("data-theme",D.meta.theme==="day"?"day":"cinema");
+}
+function toggleSide(force){
+  const s=$("side");
+  const on=force===undefined?!s.classList.contains("open"):force;
+  s.classList.toggle("open",on);
+  $("sideScrim").classList.toggle("on",on);
+  $("mobBtn").setAttribute("aria-expanded",String(on));
+}
+
+/* ---------- 事件绑定 ---------- */
+function bind(){
+  $("gSel").onchange=()=>{
+    D.meta.genre=$("gSel").value;D.meta.sub="";
+    let cleared=0;
+    LINKED.forEach(k=>{
+      const cur=isGlob(k)?D.glob[k]:epData()[k];
+      if(Array.isArray(cur)){const b=cur.length;const nv=cur.filter(v=>opts(k).indexOf(v)>=0);
+        if(isGlob(k))D.glob[k]=nv;else epData()[k]=nv;cleared+=b-nv.length}
+      else if(cur&&opts(k).indexOf(cur)<0){if(isGlob(k))D.glob[k]="";else epData()[k]="";cleared++}
+    });
+    save();fillSubs();render(UI.sec,true);
+    toast(D.meta.genre?("题材切换为「"+GENRES[D.meta.genre].name+"」"+(cleared?"，"+cleared+" 项联动值已清空重选":"，联动池已更新")):"已取消题材选择",cleared?"w":"i");
+  };
+  $("sSel").onchange=()=>{D.meta.sub=$("sSel").value;save();refreshOut()};
+  $("epSel").onchange=()=>{D.meta.ep=$("epSel").value;if(!D.eps[D.meta.ep])D.eps[D.meta.ep]={};editing=null;save();render(UI.sec,true);toast("已切到 "+D.meta.ep,"i")};
+  $("epAdd").onclick=()=>{
+    const n=D.meta.eps.length+1;const e="E"+String(n).padStart(2,"0");
+    D.meta.eps.push(e);D.eps[e]={};D.meta.ep=e;setV("pj_eps",String(n));
+    save();fillEps();render(UI.sec,true);toast("已新增 "+e+" 并切换","ok");
+  };
+  $("projName").oninput=()=>{D.meta.proj=$("projName").value;setV("pj_name",D.meta.proj);save();refreshOut();paintBadges()};
+  $("lockRatio").onchange=()=>{D.meta.ratio=$("lockRatio").value;setV("pj_ratio",D.meta.ratio);save();render(UI.sec,true);
+    toast(D.meta.ratio?"画幅已锁定："+D.meta.ratio+"（全剧不改）":"画幅锁已解除",D.meta.ratio?"ok":"w")};
+  $("lockLip").onchange=()=>{D.meta.lip=$("lockLip").value;setV("pj_lip",D.meta.lip);save();render(UI.sec,true);
+    toast(D.meta.lip?"口型路线已锁定："+D.meta.lip:"口型锁已解除",D.meta.lip?"ok":"w")};
+  $("btnBundle").onclick=()=>{
+    refreshOut();
+    const t=bundleAll();
+    download(`制片交付包_${(D.meta.proj||"未命名").replace(/[\\/:*?"<>|]/g,"_")}_${new Date().toISOString().slice(0,10)}.md`,t,"text/markdown");
+    toast("交付包已导出（"+t.split("\n").length+" 行）","ok");
+  };
+  $("btnProj").onclick=projectModal;
+  $("btnHelp").onclick=helpModal;
+  $("btnTheme").onclick=()=>{D.meta.theme=D.meta.theme==="day"?"cinema":"day";save();applyTheme();
+    toast(D.meta.theme==="day"?"已切到日光配色":"已切到影院配色","i")};
+  $("mobBtn").onclick=()=>toggleSide();
+  $("sideScrim").onclick=()=>toggleSide(false);
+  $("tabSearch").oninput=()=>{UI.q=$("tabSearch").value;save();renderNav()};
+  $("impPool").onchange=function(){if(this.files[0])importPool(this.files[0]);this.value=""};
+  $("impProj").onchange=function(){if(this.files[0])importProject(this.files[0]);this.value=""};
+  $("scrim").onclick=e=>{if(e.target===$("scrim"))closeModal()};
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){closeModal();toggleSide(false);return}
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();toggleSide(true);$("tabSearch").focus();$("tabSearch").select();return}
+    if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();copyText(OUT[UI.sec]||"");return}
+    if(e.altKey&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){
+      e.preventDefault();
+      const i=SECTIONS.findIndex(s=>s.id===UI.sec);
+      const n=(i+(e.key==="ArrowRight"?1:-1)+SECTIONS.length)%SECTIONS.length;
+      editing=null;render(SECTIONS[n].id);return;
+    }
+  });
+  window.addEventListener("beforeunload",()=>{try{
+    localStorage.setItem(LSK.data,JSON.stringify(D));localStorage.setItem(LSK.ui,JSON.stringify(UI));localStorage.setItem(LSK.pool,JSON.stringify(POOL));
+  }catch(e){}});
+}
+
+/* ---------- 启动 ---------- */
+load();applyTheme();bind();
+fillGenres();fillEps();paintSpec();paintBundleBtn();
+$("tabSearch").value=UI.q||"";
+if(V("pj_name")&&!D.meta.proj)D.meta.proj=V("pj_name");
+if(V("pj_ratio")&&!D.meta.ratio)D.meta.ratio=V("pj_ratio");
+if(V("pj_lip")&&!D.meta.lip)D.meta.lip=V("pj_lip");
+paintSpec();
+render(UI.sec);
+if(!localStorage.getItem("mj_seen_v4")){
+  localStorage.setItem("mj_seen_v4","1");
+  setTimeout(()=>toast("欢迎使用制片台 v4：29 页签覆盖 GO0–GO7，点右上「?」看用法","i"),600);
+}
+</script>
+</body>
+</html>
